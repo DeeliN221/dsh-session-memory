@@ -7,3 +7,7 @@
           host: 0.0.0.0
           port: 8787
           dbPath: /data/dsh/state/dsh-session-memory.sqlite
+        memory:
+          centralUrl: https://hermes-agent.nas.xbugs.site/session-memory
+          userId: zzl
+          tokenFile: ~/.dsh/secrets/dsh-session-memory.tokens.json
