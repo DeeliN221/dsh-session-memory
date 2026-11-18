@@ -103,6 +103,15 @@ if (command === 'recall-hook') {
   process.exit(0);
 }
 
+if (command === 'central-server') {
+  const { createCentralServer } = await import('./src/central-server.ts');
+  const dbPath = process.env.SESSIONS_CENTRAL_DB ?? '/data/dsh/sessions/central.sqlite';
+  const port = Number(process.env.SESSIONS_CENTRAL_PORT ?? '8787');
+  const { server } = createCentralServer({ dbPath, port, token: process.env.SESSIONS_CENTRAL_TOKEN });
+  process.stderr.write('central session index listening on ' + server.hostname + ':' + server.port + '\n');
+  await new Promise(() => {});
+}
+
 if (command === 'context') {
   const { parseContextArgs, runContext } = await import('./src/context.ts');
   await runContext(parseContextArgs(Bun.argv.slice(3)));

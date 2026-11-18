@@ -1,0 +1,4 @@
+import { describe, expect, test } from 'bun:test';
+import { rmSync } from 'node:fs';
+import { CentralStore } from './central-index';
+test('central store ingests idempotently and searches with source metadata', () => { const path = '/tmp/dsh-central-index-test.sqlite'; rmSync(path, { force: true }); const store = new CentralStore(path); const message = { userId: 'zzl', deviceId: 'mac', profile: 'web', sessionId: 's1', turnIndex: 1, role: 'user' as const, content: '我们决定把会话索引放到 NAS', cwd: '/projects/demo', source: 'dsh' }; expect(store.ingest([message])).toEqual({ accepted: 1, skipped: 0 }); expect(store.ingest([message])).toEqual({ accepted: 0, skipped: 1 }); const hits = store.search('会话索引', { userId: 'zzl' }); expect(hits.length).toBe(1); expect(hits[0]?.deviceId).toBe('mac'); expect(hits[0]?.sessionId).toBe('s1'); store.close(); rmSync(path, { force: true }); });
