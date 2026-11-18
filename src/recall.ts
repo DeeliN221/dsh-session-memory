@@ -76,6 +76,7 @@ export async function recallForDsh(request: DshRecallRequest): Promise<DshRecall
   const query = message.slice(0, MAX_QUERY_CHARS);
   const options: SearchOptions = { limit: request.limit ?? DEFAULT_LIMIT };
   if (request.scope === 'repo' && request.cwd) options.project = request.cwd;
+  if (request.sessionId) options.excludeSessionId = request.sessionId;
   const results = await searchSessions(query, options);
   const hits = results.map(hitOf);
   return { triggered: hits.length > 0, reason, query, hits, context: renderContext(hits) };

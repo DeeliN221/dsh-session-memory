@@ -1014,6 +1014,8 @@ export interface SearchOptions {
   limit?: number;
   /** One session to leave out: the MCP caller's own live session (src/own-session.ts). */
   exclude?: SessionKey | null;
+  /** Session id to leave out across tools when the caller has no local Tool identity. */
+  excludeSessionId?: string;
 }
 
 export async function searchSessions(query: string, opts: SearchOptions = {}): Promise<SessionResult[]> {
@@ -1080,6 +1082,10 @@ export async function searchSessions(query: string, opts: SearchOptions = {}): P
   if (opts.exclude) {
     conditions.push('NOT (tool = ? AND session_id = ?)');
     condParams.push(opts.exclude.tool, opts.exclude.sessionId);
+  }
+  if (opts.excludeSessionId) {
+    conditions.push('session_id <> ?');
+    condParams.push(opts.excludeSessionId);
   }
   // Files filter: substring match over the JSON-array text columns — callers pass a
   // path suffix or full path. Deliberately imprecise (a short fragment can match an
