@@ -1,6 +1,6 @@
 # Implementation progress checkpoint
 
-更新时间：2026-11-18 16:33（Asia/Shanghai）
+更新时间：2026-11-18 18:46（Asia/Shanghai）
 来源：本会话对 SDK 声明、插件源码、中央服务源码和仓库状态的直接核对。
 
 ## 实际位置与版本
@@ -36,13 +36,15 @@
 
 ## 阻塞与下一步
 
-- 尚未完成：work Bun 测试结果、NAS 持久服务单元与配置、Mac/work bundle/profile 安装、实际 Mac 写入到 work 新会话召回、故障降级证据、提交和 Gitea push。
-- 下一步顺序：先核对 work Bun 回报并修复真实失败；再只读核实 NAS profile、PINS 和服务入口，按 EDIT_PROTOCOL 加锁局部修改并 dump-config；随后安装两端 bundle，做真实 DSH 事件验收，记录模型上下文中的 session-reference 引用，最后提交、推送并回填本文件与 end-to-end-acceptance。
+- 尚未完成：Mac/work bundle/profile 发布回报、真实 Mac 写入到 work 新会话召回、故障降级证据、最终验收文档回填。
+- 下一步顺序：核对两端实际产物和新会话事件；验证普通 turn 不触发召回、central outage/outbox 重试与恢复；将完整证据写入本文件和 end-to-end-acceptance，最后确认 Gitea 主分支内容。
 - 当前不能把旧 no-signal smoke、HTTP 合成请求或“安装完成”当作自动召回闭环证据。
 
 ## 本轮新增（2026-11-18）
 
 - 发现 NAS 和 work 均无 Bun；NAS Node v24.11.1 提供 node:sqlite。新增 service/central-node.mjs，使用 Node 原生 SQLite、WAL、FTS5、CJK side index、token 文件 0600 校验、远端 bind 必须 bearer、principal 覆盖请求体身份和 excludeSessionId。
 - 新增 service/central-node.test.mjs：Node 原生验证认证/tenant 隔离、当前会话排除、中文召回、重启持久化和远端无认证拒绝；当前 3/3 通过。
-- 当前本机复验：native Hook 5/5、TypeScript、JS syntax、git diff --check 均通过。
-- 该 Node 入口尚未写入 NAS 或重启服务；Mac NAS 会话已收到只读检查托管方式的要求，等待自动回报。
+- 当前本机复验：native Hook + Node service 共 9/9，TypeScript、JS syntax、git diff --check 均通过。
+- NAS 已按 Dockge Compose 实际拓扑部署：`nas-dsh-zzl` 重建后恢复 dsh-session-memory link；容器内 `GET /healthz` 为 200，匿名业务搜索为 401，NAS Bearer 搜索为 200；SQLite 位于 `/data/dsh/state/dsh-session-memory.sqlite`，`journal_mode=wal`，重启后保留既有行；token 文件模式为 0600。
+- Caddyfile 已经 validate 并 reload；`https://hermes-agent.nas.xbugs.site/session-memory/healthz` 的 scoped Bearer 为 200，匿名请求仍进入 Authelia。Caddy 原文件保留了带时间戳的备份；central route 只跳过浏览器 SSO，实际 principal 仍由 central Bearer 校验。
+- 源码提交 `1bad0072ac61c0ddaeaa82467f8116bc90f2edc2` 已可从 Gitea `main` 读取；Mac/work 客户端发布和真实跨设备事件仍待两端回报，尚未宣称验收完成。
