@@ -124,25 +124,32 @@ async function fetchJson(fetchImpl, url, body, timeoutMs, headers = { 'content-t
   }
 }
 
-function tokenFromFile(env, userId, deviceId) {
+function tokenPrincipalFromFile(env, userId, deviceId) {
   const configured = stringValue(env.DSH_MEMORY_CENTRAL_TOKEN_FILE, 2_000);
   const path = configured.startsWith('~/') ? join(homedir(), configured.slice(2)) : configured;
-  if (!path || !existsSync(path)) return '';
+  if (!path || !existsSync(path)) return undefined;
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
     const named = stringValue(env.DSH_MEMORY_CENTRAL_TOKEN_NAME, 160);
-    if (named && typeof parsed[named] === 'string') return parsed[named];
-    for (const [token, principal] of Object.entries(parsed)) {
-      if (principal && typeof principal === 'object' && principal.userId === userId && principal.deviceId === deviceId) return token;
-    }
+    if (named && typeof parsed[named] === 'string') return { token: parsed[named], deviceId };
+    const entries = Object.entries(parsed).filter(([, principal]) => principal && typeof principal === 'object' && principal.userId === userId);
+    const exact = entries.find(([, principal]) => principal.deviceId === deviceId);
+    const selected = exact || (entries.length === 1 ? entries[0] : undefined);
+    if (selected) return { token: selected[0], deviceId: selected[1].deviceId };
   } catch {}
-  return '';
+  return undefined;
+}
+
+function tokenFromFile(env, userId, deviceId) {
+  return tokenPrincipalFromFile(env, userId, deviceId)?.token || '';
 }
 
 function configFrom(env) {
   const userId = stringValue(env.DSH_MEMORY_USER_ID || env.DSH_USER_ID || env.USER, 160) || 'unknown-user';
-  const deviceId = stringValue(env.DSH_MEMORY_DEVICE_ID || env.DSH_DEVICE_ID || hostname(), 160) || 'unknown-device';
+  const configuredDeviceId = stringValue(env.DSH_MEMORY_DEVICE_ID || env.DSH_DEVICE_ID, 160);
+  const principal = tokenPrincipalFromFile(env, userId, configuredDeviceId || hostname());
+  const deviceId = configuredDeviceId || principal?.deviceId || hostname();
   return {
     env,
     userId,
@@ -160,9 +167,10 @@ function configFrom(env) {
 export class MemoryClient {
   constructor(options = {}) {
     const baseEnv = options.env || process.env;
-    const env = options.tokenFile && !baseEnv.DSH_MEMORY_CENTRAL_TOKEN_FILE
-      ? { ...baseEnv, DSH_MEMORY_CENTRAL_TOKEN_FILE: options.tokenFile }
-      : baseEnv;
+    const env = { ...baseEnv };
+    if (options.tokenFile && !env.DSH_MEMORY_CENTRAL_TOKEN_FILE) env.DSH_MEMORY_CENTRAL_TOKEN_FILE = options.tokenFile;
+    if (options.userId && !env.DSH_MEMORY_USER_ID) env.DSH_MEMORY_USER_ID = options.userId;
+    if (options.deviceId && !env.DSH_MEMORY_DEVICE_ID) env.DSH_MEMORY_DEVICE_ID = options.deviceId;
     const config = { ...configFrom(env), ...options };
     this.env = env;
     this.userId = config.userId;
