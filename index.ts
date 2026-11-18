@@ -90,6 +90,19 @@ if (command === 'wrapped') {
   process.exit(0);
 }
 
+if (command === 'recall-hook') {
+  const { parseDshRecallRequest, recallForDsh } = await import('./src/recall.ts');
+  try {
+    const input = await new Response(Bun.stdin.stream()).text();
+    const response = await recallForDsh(parseDshRecallRequest(input));
+    process.stdout.write(JSON.stringify(response) + '\n');
+  } catch (error) {
+    process.stderr.write('recall-hook: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+    process.stdout.write(JSON.stringify({ triggered: false, reason: 'empty-message', query: '', hits: [], context: '' }) + '\n');
+  }
+  process.exit(0);
+}
+
 if (command === 'context') {
   const { parseContextArgs, runContext } = await import('./src/context.ts');
   await runContext(parseContextArgs(Bun.argv.slice(3)));
