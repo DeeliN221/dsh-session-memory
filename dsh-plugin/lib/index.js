@@ -89,7 +89,8 @@ async function createRecallMessage(text, hits, factory) {
 export function apply(ctx, options = {}) {
   const logger = options.logger || ctx.logger || { info() {}, warn() {}, error() {} };
   startConfiguredCentralServer(options, logger);
-  const client = options.client || new MemoryClient({ ...(options.clientOptions || {}), logger });
+  const configuredMemory = options.memory && typeof options.memory === 'object' ? options.memory : {};
+  const client = options.client || new MemoryClient({ ...configuredMemory, ...(options.clientOptions || {}), logger });
   const sessions = new Map();
   let missingFactoryWarned = false;
 

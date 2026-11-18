@@ -125,7 +125,8 @@ async function fetchJson(fetchImpl, url, body, timeoutMs, headers = { 'content-t
 }
 
 function tokenFromFile(env, userId, deviceId) {
-  const path = stringValue(env.DSH_MEMORY_CENTRAL_TOKEN_FILE, 2_000);
+  const configured = stringValue(env.DSH_MEMORY_CENTRAL_TOKEN_FILE, 2_000);
+  const path = configured.startsWith('~/') ? join(homedir(), configured.slice(2)) : configured;
   if (!path || !existsSync(path)) return '';
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8'));
@@ -158,7 +159,10 @@ function configFrom(env) {
 
 export class MemoryClient {
   constructor(options = {}) {
-    const env = options.env || process.env;
+    const baseEnv = options.env || process.env;
+    const env = options.tokenFile && !baseEnv.DSH_MEMORY_CENTRAL_TOKEN_FILE
+      ? { ...baseEnv, DSH_MEMORY_CENTRAL_TOKEN_FILE: options.tokenFile }
+      : baseEnv;
     const config = { ...configFrom(env), ...options };
     this.env = env;
     this.userId = config.userId;
