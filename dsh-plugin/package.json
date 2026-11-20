@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-memory",
-  "version": "0.3.0-zzl.1",
+  "version": "0.3.1-zzl.1",
   "description": "Local-first SQLite session memory and on-demand cross-session recall for DeepSeek Harness.",
   "icon": "icon.svg",
   "type": "module",
@@ -20,7 +20,8 @@
     "README.md",
     "LICENSE",
     "lib/capture.js",
-    "SHARED-RETRIEVAL.md"
+    "SHARED-RETRIEVAL.md",
+    "FOLLOWUP_VALIDATION.md"
   ],
   "license": "MIT",
   "homepage": "https://gitea.xbugs.site/zzl/dsh-session-memory",
