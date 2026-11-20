@@ -15,7 +15,7 @@ async function running(options) {
 
 async function stop(value) {
   await new Promise((resolve) => value.server.close(resolve));
-  value.store.close();
+  await value.store.close();
 }
 
 function message(sessionId, content, turnIndex = 1) {

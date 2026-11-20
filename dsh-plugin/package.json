@@ -1,21 +1,47 @@
 {
   "name": "dsh-session-memory",
-  "version": "0.2.0-zzl.1",
+  "version": "0.3.0-zzl.1",
   "description": "Local-first SQLite session memory and on-demand cross-session recall for DeepSeek Harness.",
   "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
-  "exports": { ".": "./lib/index.js", "./icon": "./icon.svg", "./package.json": "./package.json" },
-  "files": ["lib/index.js", "lib/memory.js", "lib/central-node.mjs", "cordis.patch.yml", "icon.svg", "README.md", "LICENSE"],
+  "exports": {
+    ".": "./lib/index.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/memory.js",
+    "lib/central-node.mjs",
+    "lib/central-worker.mjs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "lib/capture.js",
+    "SHARED-RETRIEVAL.md"
+  ],
   "license": "MIT",
   "homepage": "https://gitea.xbugs.site/zzl/dsh-session-memory",
-  "repository": { "type": "git", "url": "git+https://gitea.xbugs.site/zzl/dsh-session-memory.git" },
-  "engines": { "node": ">=20", "dsh": ">=0.2.2-rc.1 <0.3.0-0" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitea.xbugs.site/zzl/dsh-session-memory.git"
+  },
+  "engines": {
+    "node": ">=24.9",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
     "@deepseek-ai/dsh-agent": "0.2.2-rc.1",
     "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
     "@deepseek-ai/dsh-session": "0.2.2-rc.1"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "manifestVersion": 1 }
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  }
 }

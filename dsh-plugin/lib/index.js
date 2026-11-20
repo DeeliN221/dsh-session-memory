@@ -1,3 +1,4 @@
+import { NativeCapture } from './capture.js';
 import {
   MemoryClient,
   extractText,
@@ -93,10 +94,28 @@ export function apply(ctx, options = {}) {
   const client = options.client || new MemoryClient({ ...configuredMemory, ...(options.clientOptions || {}), logger });
   const sessions = new Map();
   let missingFactoryWarned = false;
+  if (client.retrievalMode === 'shared') ctx.inject(['sessionRetrieval'], (scope) => {
+    scope.effect(() => client.attachRetrieval(scope.sessionRetrieval), 'session-memory: retrieval adapter');
+  });
+  const capture = client.retrievalMode === 'shared' ? new NativeCapture(ctx, client, logger) : null;
+  if (capture) {
+    ctx.inject(['sessionQuery'], scope => {
+      scope.effect(() => {
+        void capture.replay(scope.sessionQuery).catch(error => logger.warn?.('session-memory replay: ' + error.message));
+        return () => capture.settle();
+      }, 'session-memory: startup replay');
+    });
+    ctx.effect?.(() => {
+      const timer = setInterval(() => { capture.retry(); void client.flushOutbox().catch(error => logger.warn?.('session-memory outbox: ' + error.message)); }, 30000);
+      timer.unref();
+      return async () => { clearInterval(timer); await capture.close(); };
+    }, 'session-memory: bounded outbox retry');
+  }
 
   ctx.on('session/event', (session, event) => {
     const id = sessionIdOf(session);
     if (!id || !event || typeof event.type !== 'string') return;
+    if (capture) { capture.touch(session, event); return; }
     let state = sessions.get(id);
     if (!state) {
       state = { activeTurn: undefined, turns: new Map() };
@@ -170,6 +189,7 @@ export function apply(ctx, options = {}) {
   });
 
   ctx.on('agent/pre-step', async (payload, next) => {
+    if (Number(payload?.step) > 1) return next();
     const direct = Array.isArray(payload?.messages) ? payload.messages.filter(isDirectUserMessage) : [];
     const text = direct.map(extractText).filter(Boolean).join('\n').trim();
     const force = client.force;
@@ -182,7 +202,7 @@ export function apply(ctx, options = {}) {
     let hits;
     let rendered;
     try {
-      await client.flushOutbox();
+      if (client.retrievalMode !== 'shared') await client.flushOutbox();
       const turn = Number.isSafeInteger(Number(payload.turn)) ? Number(payload.turn) : 0;
       if (!await client.shouldRecall(sessionId, turn, query.force)) return next();
       hits = await client.search({
@@ -215,5 +235,5 @@ export function apply(ctx, options = {}) {
   }, { prepend: true });
 
   logger.info?.('dsh-session-memory: native capture and pre-step recall active');
-  return { client };
+  return { client, capture, settle: () => capture?.settle() ?? Promise.resolve() };
 }
