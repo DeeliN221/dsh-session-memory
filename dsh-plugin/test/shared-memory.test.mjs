@@ -39,3 +39,15 @@ test('native archive replay recovers missed events after restart and queue failu
  const rows=(await readFile(second.stateDir+'/outbox.jsonl','utf8')).trim().split('\n').map(JSON.parse);assert.deepEqual(rows.map(r=>r.message.seq),[1,2,3,4]);
  await restarted.replay(query);assert.equal((await second.readOutbox()).length,4);
 });
+
+test('real outbox limit and corrupt storage never discard rows or advance checkpoints',async t=>{
+ const {writeFile,mkdir}=await import('node:fs/promises');
+ const dir=await mkdtemp(join(tmpdir(),'memory-cap-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const config={stateDir:dir,userId:'u',deviceId:'mac',profile:'test',retrievalMode:'shared',centralUrl:''};
+ const client=new MemoryClient(config),other=new MemoryClient({...config,deviceId:'work'});assert.notEqual(client.stateDir,other.stateDir);
+ const rows=Array.from({length:2000},(_,i)=>({userId:'u',deviceId:'mac',profile:'test',sessionId:'s',seq:i,role:'user',content:'bounded '+i}));
+ await client.enqueue(rows);const path=client.stateDir+'/outbox.jsonl';const before=await readFile(path,'utf8');
+ await assert.rejects(client.capture({...rows[0],seq:2001}),/outbox full/);assert.equal(await client.captureCursor('s'),-1);assert.equal(await readFile(path,'utf8'),before);
+ await writeFile(path,'{broken json\n');await assert.rejects(client.enqueue([rows[0]]),SyntaxError);assert.equal(await readFile(path,'utf8'),'{broken json\n');
+ await mkdir(other.stateDir,{recursive:true});await writeFile(other.stateDir+'/capture-checkpoints.json','bad');await assert.rejects(other.captureCursor('s'),SyntaxError);
+});
