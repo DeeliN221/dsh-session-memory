@@ -51,3 +51,13 @@ test('real outbox limit and corrupt storage never discard rows or advance checkp
  await writeFile(path,'{broken json\n');await assert.rejects(client.enqueue([rows[0]]),SyntaxError);assert.equal(await readFile(path,'utf8'),'{broken json\n');
  await mkdir(other.stateDir,{recursive:true});await writeFile(other.stateDir+'/capture-checkpoints.json','bad');await assert.rejects(other.captureCursor('s'),SyntaxError);
 });
+
+test('capture retry memory is bounded and overflow replays after the sink recovers',async()=>{
+ const {NativeCapture}=await import('../lib/capture.js');let fail=true;const seen=new Set();
+ const headers=Array.from({length:4},(_,i)=>({id:'s'+i,cwd:'/repo'}));
+ const query={listSessions:async()=>headers.map(header=>({header})),readSession:async id=>({session:headers.find(h=>h.id===id),events:[{seq:1,time:100,type:'user/message',data:{role:'user',source:{kind:'user'},content:[{type:'text',text:'replay'}]}}]})};
+ const client={userId:'u',deviceId:'mac',profile:'p',lock:Promise.resolve(),captureCursor:async()=>-1,captureBatch:async rows=>{if(fail)throw Error('blocked');for(const row of rows)seen.add(row.sessionId)}};
+ const capture=new NativeCapture({get:n=>n==='sessionQuery'?query:undefined},client,{warn(){}});capture.limit=2;
+ await capture.replay(query);assert.equal(capture.failed.size,2);assert.equal(capture.replayNeeded,true);
+ fail=false;capture.retry();await capture.replayTask;await capture.settle();assert.equal(seen.size,4);assert.equal(capture.failed.size,0);await capture.close();
+});

@@ -4,18 +4,21 @@ import { extractText, isDirectUserMessage, isVisibleAssistantMessage } from './m
 export class NativeCapture {
   constructor(ctx, client, logger) {
     this.ctx = ctx; this.client = client; this.logger = logger;
-    this.pending = new Map(); this.failed = new Map(); this.tail = null; this.closed = false;
+    this.pending = new Map(); this.failed = new Map(); this.tail = null; this.closed = false; this.limit = 1024; this.replayNeeded = false; this.replayTask = null;
   }
   touch(session, event) {
     if (this.closed) return;
-    if (this.pending.size >= 1024 && !this.pending.has(session.id)) {
-      this.logger.warn?.('session-memory: capture capacity reached; startup archive replay required'); return;
+    if (this.pending.size >= this.limit && !this.pending.has(session.id)) {
+      this.replayNeeded = true; this.logger.warn?.('session-memory: capture capacity reached; archive replay scheduled'); return;
     }
     this.pending.set(session.id, {session,event});
     if (!this.tail) this.tail = Promise.resolve().then(() => this.drain()).finally(() => { this.tail = null; });
   }
-  async replay(query) {
-    // Await this enumeration before applying pending events from existing archives.
+  replay(query) {
+    if (!this.replayTask) this.replayTask = this.replayArchives(query).finally(() => {this.replayTask = null});
+    return this.replayTask;
+  }
+  async replayArchives(query) {
     for (const record of await query.listSessions()) {
       if (this.closed) return;
       this.touch({id:record.header.id,header:record.header});
@@ -26,7 +29,7 @@ export class NativeCapture {
     while (this.pending.size && !this.closed) {
       const [id, value] = this.pending.entries().next().value; this.pending.delete(id);
       try { await this.sync(id, value); this.failed.delete(id); }
-      catch (error) { this.failed.set(id,value); this.logger.warn?.('session-memory capture: ' + (error.code ?? error.message)); }
+      catch (error) { if (this.failed.size < this.limit || this.failed.has(id)) this.failed.set(id,value); else this.replayNeeded = true; this.logger.warn?.('session-memory capture: ' + (error.code ?? error.message)); }
     }
   }
   async sync(id, {session, event}) {
@@ -53,7 +56,14 @@ export class NativeCapture {
     }
     await this.client.captureBatch(batch);
   }
-  retry() { for (const value of this.failed.values()) this.touch(value.session,value.event); }
+  retry() {
+    for (const value of this.failed.values()) this.touch(value.session,value.event);
+    const query = this.ctx.get?.('sessionQuery');
+    if (this.replayNeeded && query && !this.replayTask) {
+      this.replayNeeded = false;
+      void this.replay(query).catch(error => {this.replayNeeded = true;this.logger.warn?.('session-memory replay: ' + error.message)});
+    }
+  }
   async settle() { while (this.tail) await this.tail; await this.client.lock; }
-  async close() { await this.settle(); this.closed = true; }
+  async close() { this.closed = true; await this.replayTask?.catch(() => {}); await this.settle(); this.pending.clear(); this.failed.clear(); }
 }
