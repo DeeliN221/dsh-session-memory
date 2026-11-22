@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, promises as fs } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 
 export const MAX_TEXT_CHARS = 16_000;
 export const MAX_QUERY_CHARS = 1_200;
-export const MAX_CONTEXT_CHARS = 12_000;
+export const MAX_CONTEXT_CHARS = 4_800;
 export const MAX_HITS = 5;
 export const COOLDOWN_TURNS = 3;
 const MAX_OUTBOX_RECORDS = 2_000;
@@ -66,27 +67,31 @@ export function renderContext(hits) {
     const date = stringValue(hit?.createdAt, 80) || 'unknown time';
     const cwd = stringValue(hit?.cwd, 2_000) || 'unknown cwd';
     const role = hit?.role === 'assistant' ? 'assistant' : 'user';
-    const snippet = stringValue(hit?.content, 2_400);
+    const snippet = stringValue(hit?.content, 1_200);
     if (!snippet) continue;
-    lines.push('\n[' + (index + 1) + '] session=' + session + ' device=' + device + ' role=' + role + ' time=' + date);
+    lines.push('\n[' + (index + 1) + '] session=' + session + ' device=' + device + ' role=' + role + ' seq=' + (hit.seq ?? 'legacy') + ' time=' + date);
     lines.push('source cwd: ' + cwd);
     lines.push('snippet: ' + snippet);
   }
   lines.push('</cross_session_recall>');
-  return lines.join('\n').slice(0, MAX_CONTEXT_CHARS);
+  const end = '</cross_session_recall>';
+  const body = lines.slice(0, -1).join('\n');
+  return body.slice(0, MAX_CONTEXT_CHARS - end.length - 1) + '\n' + end;
 }
 
 export function recallReferences(hits) {
   return hits.slice(0, MAX_HITS).map((hit, index) => ({
     sessionId: stringValue(hit?.sessionId, 256) || 'unknown',
     label: 'dsh-session-memory:' + (stringValue(hit?.sessionId, 256) || 'unknown'),
-    capturedThroughSeq: null,
+    capturedThroughSeq: Number.isSafeInteger(hit.seq) ? hit.seq : null,
+    userId: hit.userId, deviceId: hit.deviceId, profile: hit.profile, seq: hit.seq,
+    time: hit.time ?? Date.parse(hit.createdAt), workspace: hit.cwd, evidenceId: hit.id, provenance: hit.source,
     compacted: false,
     originalMessages: 1,
     retainedMessages: 1,
     omittedMessages: 0,
     omittedBytes: 0,
-    truncated: false,
+    truncated: true,
     inputIndex: index,
   }));
 }
@@ -99,6 +104,13 @@ function errorStatus(error) {
   return error && typeof error === 'object' && Number.isInteger(error.status) ? error.status : undefined;
 }
 
+async function atomicDurableWrite(path, text) {
+  const tmp = path + '.tmp-' + process.pid;
+  const handle = await fs.open(tmp, 'w', 0o600);
+  try { await handle.writeFile(text); await handle.sync(); } finally { await handle.close(); }
+  await fs.rename(tmp, path);
+}
+
 function transportError(message, status) {
   const error = new Error(message);
   error.code = 'http_' + (status ?? 'error');
@@ -106,7 +118,7 @@ function transportError(message, status) {
   return error;
 }
 
-async function fetchJson(fetchImpl, url, body, timeoutMs, headers = { 'content-type': 'application/json', 'accept': 'application/json' }) {
+async function fetchJson(fetchImpl, url, body, timeoutMs, headers = { 'content-type': 'application/json', 'accept': 'application/json' }, signal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -114,9 +126,15 @@ async function fetchJson(fetchImpl, url, body, timeoutMs, headers = { 'content-t
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
     });
-    const text = (await response.text()).slice(0, MAX_HTTP_RESPONSE_BYTES);
+    let text = '';
+    if (response.body?.getReader) {
+      const reader = response.body.getReader(); const decoder = new TextDecoder(); let bytes = 0;
+      try { while (true) { const {done,value} = await reader.read(); if (done) break; bytes += value.byteLength;
+        if (bytes > MAX_HTTP_RESPONSE_BYTES) { await reader.cancel(); throw transportError('central response too large'); }
+        text += decoder.decode(value, {stream:true}); } text += decoder.decode(); } finally { reader.releaseLock(); }
+    } else { text = await response.text(); if (Buffer.byteLength(text) > MAX_HTTP_RESPONSE_BYTES) throw transportError('central response too large'); }
     if (!response.ok) throw transportError('central request failed', response.status);
     try { return JSON.parse(text); } catch { throw transportError('central returned invalid json'); }
   } finally {
@@ -178,9 +196,11 @@ export class MemoryClient {
     this.profile = config.profile;
     this.centralUrl = config.centralUrl;
     this.token = config.token;
-    this.stateDir = config.stateDir;
+    this.stateDir = config.retrievalMode === 'shared'
+      ? join(config.stateDir, 'shared-' + createHash('sha256').update(JSON.stringify([config.userId,config.deviceId,config.profile])).digest('hex').slice(0,16))
+      : config.stateDir;
     this.cli = config.cli;
-    this.timeoutMs = config.timeoutMs;
+    this.timeoutMs = config.retrievalMode === 'shared' ? Math.min(config.timeoutMs, 800) : config.timeoutMs;
     this.force = Boolean(config.force);
     this.fetchImpl = options.fetchImpl || globalThis.fetch?.bind(globalThis);
     this.spawnImpl = options.spawnImpl || nodeSpawn;
@@ -189,7 +209,12 @@ export class MemoryClient {
     this.logger = options.logger || { warn() {}, info() {} };
     this.lock = Promise.resolve();
     this.cooldowns = new Map();
-    this.cooldownsLoaded = false;
+    this.cooldownsLoad = null;
+    this.cooldownTail = Promise.resolve();
+    this.retrievalMode = config.retrievalMode ?? 'legacy';
+    this.workspaceMappings = config.workspaceMappings ?? {};
+    this.retrieval = null;
+    this.captureCheckpoints = null;
   }
 
   async shouldRecall(sessionId, turn, force = false) {
@@ -197,17 +222,54 @@ export class MemoryClient {
     const id = stringValue(sessionId, 256);
     if (!id) return false;
     const last = this.cooldowns.get(id);
-    const allowed = force || last === undefined || Number(turn) - last >= COOLDOWN_TURNS;
+    const allowed = last !== Number(turn) && (force || last === undefined || Number(turn) - last >= COOLDOWN_TURNS);
     if (!allowed) return false;
     this.cooldowns.set(id, Number(turn));
     if (this.cooldowns.size > 512) this.cooldowns.delete(this.cooldowns.keys().next().value);
-    await this.withLock(() => this.saveCooldowns());
+    this.cooldownTail = this.cooldownTail.catch(() => {}).then(() => this.saveCooldowns());
+    await this.cooldownTail;
     return true;
+  }
+
+  async captureCursor(sessionId) {
+    if (!this.captureCheckpoints) {
+      try {
+        const value = JSON.parse(await fs.readFile(join(this.stateDir, 'capture-checkpoints.json'), 'utf8'));
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid capture checkpoints');
+        this.captureCheckpoints = value;
+      } catch (error) { if (error.code !== 'ENOENT') throw error; this.captureCheckpoints = {}; }
+    }
+    return this.captureCheckpoints[JSON.stringify([this.userId, this.deviceId, this.profile, sessionId])] ?? -1;
+  }
+
+  async capture(record) { return this.captureBatch([record]); }
+
+  async captureBatch(records) {
+    if (!records.length) return;
+    const sessionId = records[0].sessionId;
+    const cursor = await this.captureCursor(sessionId);
+    const batch = records.filter(record => {
+      if (record.userId !== this.userId || record.deviceId !== this.deviceId || record.profile !== this.profile
+        || record.sessionId !== sessionId || !Number.isSafeInteger(record.seq) || record.seq < 0) throw new Error('invalid capture identity');
+      return record.seq > cursor;
+    });
+    if (!batch.length) return;
+    await this.ingest(batch); // durable outbox precedes checkpoint, failed batches never advance it
+    const key = JSON.stringify([this.userId, this.deviceId, this.profile, sessionId]);
+    const next = { ...this.captureCheckpoints, [key]: Math.max(...batch.map(r => r.seq)) };
+    const path = join(this.stateDir, 'capture-checkpoints.json');
+    await atomicDurableWrite(path, JSON.stringify(next));
+    this.captureCheckpoints = next;
   }
 
   async ingest(messages) {
     const batch = Array.isArray(messages) ? messages.filter(Boolean).slice(0, 100) : [];
     if (batch.length === 0) return { accepted: 0, queued: 0 };
+    if (this.retrievalMode === 'shared') {
+      await this.enqueue(batch, 'pending');
+      void this.flushOutbox().catch(error => this.safeStatus({lastErrorCode: errorCode(error)}));
+      return { accepted: 0, queued: batch.length };
+    }
     try { await this.flushOutbox(); } catch (error) {
       await this.safeStatus({ lastErrorCode: errorCode(error) });
     }
@@ -226,9 +288,37 @@ export class MemoryClient {
     }
   }
 
+  attachRetrieval(service) {
+    if (service.version !== 1) throw new Error('unsupported retrieval contract');
+    const identity = { userId: this.userId, deviceId: this.deviceId, profile: this.profile };
+    const detach = service.registerRemote({ identity, workspaceScopes: cwd => this.workspaceMappings[cwd] ?? [], search: async (request, signal) => {
+      if (!this.centralUrl || !this.fetchImpl) throw transportError('central unavailable');
+      const scopes = request.scope === 'all' ? undefined : [
+        { deviceId: this.deviceId, cwd: request.cwd }, ...(this.workspaceMappings[request.cwd] ?? []),
+      ];
+      const result = await this.post('/v1/search', { query: request.query, limit: request.limit,
+        contractVersion: 1, profile: this.profile, scope: request.scope, workspaceScopes: scopes,
+        excludeSessionId: request.excludeSessionId, excludeDeviceId: this.deviceId,
+        from: request.from, to: request.to }, signal);
+      if (result.version !== 1) throw transportError('central requires scoped event contract');
+      return { hits: normalizeHits(result.hits) };
+    } });
+    this.retrieval = service;
+    return () => { detach(); this.retrieval = null; };
+  }
+
   async search(request) {
     const query = stringValue(request?.query, MAX_QUERY_CHARS);
     if (!query) return [];
+    if (this.retrievalMode === 'shared') {
+      if (!this.retrieval) return []; // fail closed: never start the legacy CLI/index implicitly
+      const result = await this.retrieval.search({ query: query.slice(0, 500), mode: 'fulltext', roles: ['user','assistant'],
+        backend: 'central', scope: request.scope ?? 'workspace', cwd: request.cwd,
+        excludeSessionId: request.sessionId, limit: request.limit ?? 3, from: request.from, to: request.to },
+        { userId: this.userId, deviceId: this.deviceId, profile: this.profile });
+      void this.safeStatus({ lastSearchAt: this.now(), lastSearchSource: result.backend, fallback: result.fallback });
+      return normalizeHits(result.hits);
+    }
     const body = {
       query,
       limit: Math.max(1, Math.min(MAX_HITS, Number(request?.limit) || 3)),
@@ -267,7 +357,8 @@ export class MemoryClient {
         return;
       }
       const now = this.now();
-      const due = records.filter((record) => Number(record.nextAttemptAt || 0) <= now).slice(0, 50);
+      const due = records.filter((record) => Number(record.nextAttemptAt || 0) <= now
+        && (this.retrievalMode !== 'shared' || (record.message.userId === this.userId && record.message.deviceId === this.deviceId && record.message.profile === this.profile))).slice(0, 50);
       if (due.length === 0) {
         await this.writeStatus({ queued: records.length });
         return;
@@ -282,17 +373,17 @@ export class MemoryClient {
           record.attempts = Number(record.attempts || 0) + 1;
           record.nextAttemptAt = now + Math.min(300_000, 1_000 * 2 ** Math.min(record.attempts, 8));
         }
-        await this.writeOutbox(records.filter((record) => Number(record.attempts || 0) <= 8));
+        await this.writeOutbox(records);
         await this.writeStatus({ queued: records.length, lastErrorCode: errorCode(error), lastErrorStatus: errorStatus(error) ?? null });
       }
     });
   }
 
-  async post(path, body) {
+  async post(path, body, signal) {
     if (!this.fetchImpl) throw transportError('fetch unavailable');
     const headers = { 'content-type': 'application/json', accept: 'application/json' };
     if (this.token) headers.authorization = 'Bearer ' + this.token;
-    return fetchJson(this.fetchImpl, this.centralUrl + path, body, this.timeoutMs, headers);
+    return fetchJson(this.fetchImpl, this.centralUrl + path, body, this.timeoutMs, headers, signal);
   }
 
   async searchLocal(request) {
@@ -321,22 +412,25 @@ export class MemoryClient {
     return this.withLock(async () => {
       const records = await this.readOutbox();
       const now = this.now();
-      for (const message of messages) records.push({ message, attempts: 0, nextAttemptAt: now, queuedAt: now, errorCode: code });
-      while (records.length > MAX_OUTBOX_RECORDS) records.shift();
+      const key = m => JSON.stringify([m.userId, m.deviceId, m.profile, m.sessionId, m.seq ?? m.turnIndex, m.role, m.seq == null ? m.content : null]);
+      const seen = new Set(records.map(r => key(r.message)));
+      for (const message of messages) if (!seen.has(key(message))) { records.push({ message, attempts: 0, nextAttemptAt: now, queuedAt: now, errorCode: code }); seen.add(key(message)); }
+      if (records.length > MAX_OUTBOX_RECORDS || Buffer.byteLength(JSON.stringify(records)) > MAX_OUTBOX_BYTES) throw Object.assign(new Error('outbox full; native archive retained'), { code: 'OUTBOX_FULL' });
       await this.writeOutbox(records);
       await this.writeStatus({ queued: records.length, lastErrorCode: code });
     });
   }
 
   async loadCooldowns() {
-    if (this.cooldownsLoaded) return;
-    this.cooldownsLoaded = true;
-    try {
-      const value = JSON.parse(await fs.readFile(join(this.stateDir, 'cooldowns.json'), 'utf8'));
-      if (value && typeof value === 'object') {
-        for (const [key, turn] of Object.entries(value)) if (typeof turn === 'number' && Number.isSafeInteger(turn)) this.cooldowns.set(key, turn);
-      }
-    } catch {}
+    if (!this.cooldownsLoad) this.cooldownsLoad = (async () => {
+      try {
+        const value = JSON.parse(await fs.readFile(join(this.stateDir, 'cooldowns.json'), 'utf8'));
+        if (value && typeof value === 'object') for (const [key, turn] of Object.entries(value)) {
+          if (Number.isSafeInteger(turn)) this.cooldowns.set(key, turn);
+        }
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    })();
+    return this.cooldownsLoad;
   }
 
   async saveCooldowns() {
@@ -352,21 +446,16 @@ export class MemoryClient {
     try {
       const text = await fs.readFile(join(this.stateDir, 'outbox.jsonl'), 'utf8');
       return text.split('\n').filter(Boolean).map((line) => JSON.parse(line)).filter((record) => record?.message?.content);
-    } catch { return []; }
+    } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   }
 
   async writeOutbox(records) {
     await fs.mkdir(this.stateDir, { recursive: true });
     let lines = records.map((record) => JSON.stringify(record));
     let text = lines.join('\n') + (lines.length ? '\n' : '');
-    while (Buffer.byteLength(text) > MAX_OUTBOX_BYTES && lines.length > 0) {
-      lines.shift();
-      text = lines.join('\n') + (lines.length ? '\n' : '');
-    }
+    if (Buffer.byteLength(text) > MAX_OUTBOX_BYTES) throw Object.assign(new Error('outbox full; native archive retained'), {code:'OUTBOX_FULL'});
     const path = join(this.stateDir, 'outbox.jsonl');
-    const tmp = path + '.tmp-' + process.pid;
-    await fs.writeFile(tmp, text, { mode: 0o600 });
-    await fs.rename(tmp, path);
+    await atomicDurableWrite(path, text);
   }
 
   async writeStatus(patch) {
@@ -401,6 +490,8 @@ function normalizeHits(value) {
     deviceId: stringValue(hit?.deviceId, 160),
     profile: stringValue(hit?.profile, 160),
     sessionId: stringValue(hit?.sessionId, 256),
+    seq: Number.isSafeInteger(hit?.seq) ? hit.seq : null,
+    time: Number.isFinite(hit?.time) ? hit.time : Date.parse(hit?.createdAt),
     turnIndex: Number.isSafeInteger(hit?.turnIndex) ? hit.turnIndex : 0,
     role: hit?.role === 'assistant' ? 'assistant' : 'user',
     content: stringValue(hit?.content, 2_400),

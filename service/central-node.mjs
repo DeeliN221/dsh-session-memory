@@ -1,3 +1,4 @@
+import { AsyncCentralStore } from './central-worker.mjs';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -112,10 +113,9 @@ function normalizedRoot(cwd) {
 }
 
 function sourceKey(message) {
-  return createHash('sha256').update(JSON.stringify([
-    message.userId, message.deviceId, message.profile || '', message.sessionId,
-    message.turnIndex, message.role, message.content,
-  ])).digest('hex');
+  const identity = [message.userId, message.deviceId, message.profile || '', message.sessionId];
+  return createHash('sha256').update(JSON.stringify(Number.isSafeInteger(message.seq)
+    ? [...identity, message.seq] : [...identity, message.turnIndex, message.role, message.content])).digest('hex');
 }
 
 function rowToHit(row) {
@@ -125,6 +125,8 @@ function rowToHit(row) {
     deviceId: String(row.device_id),
     profile: String(row.profile || ''),
     sessionId: String(row.session_id),
+    seq: row.seq == null ? null : Number(row.seq),
+    time: Date.parse(String(row.created_at)),
     turnIndex: Number(row.turn_index),
     role: row.role === 'assistant' ? 'assistant' : 'user',
     content: String(row.content),
@@ -141,6 +143,7 @@ export class NodeCentralStore {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON;');
     this.db.exec("CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, source_key TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, device_id TEXT NOT NULL, profile TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL, turn_index INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('user', 'assistant')), content TEXT NOT NULL, cwd TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT NOT NULL DEFAULT ''); CREATE INDEX IF NOT EXISTS messages_user_session_idx ON messages(user_id, session_id, turn_index); CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(message_id UNINDEXED, content, user_id UNINDEXED, device_id UNINDEXED, session_id UNINDEXED); CREATE VIRTUAL TABLE IF NOT EXISTS messages_cjk_fts USING fts5(message_id UNINDEXED, cjk); CREATE TABLE IF NOT EXISTS messages_cjk_indexed (message_id TEXT PRIMARY KEY);");
+    if (!this.db.prepare('PRAGMA table_info(messages)').all().some(c => c.name === 'seq')) this.db.exec('ALTER TABLE messages ADD COLUMN seq INTEGER');
     this.backfillCjkIndex();
   }
 
@@ -151,7 +154,7 @@ export class NodeCentralStore {
   ingest(messages) {
     let accepted = 0;
     let skipped = 0;
-    const insert = this.db.prepare('INSERT OR IGNORE INTO messages (id, source_key, user_id, device_id, profile, session_id, turn_index, role, content, cwd, created_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const insert = this.db.prepare('INSERT OR IGNORE INTO messages (id, source_key, user_id, device_id, profile, session_id, turn_index, role, content, cwd, created_at, source, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const fts = this.db.prepare('INSERT INTO messages_fts (message_id, content, user_id, device_id, session_id) VALUES (?, ?, ?, ?, ?)');
     const cjk = this.db.prepare('INSERT INTO messages_cjk_fts (message_id, cjk) VALUES (?, ?)');
     const markCjk = this.db.prepare('INSERT OR IGNORE INTO messages_cjk_indexed (message_id) VALUES (?)');
@@ -172,8 +175,8 @@ export class NodeCentralStore {
         }
         const normalized = { ...message, userId, deviceId, sessionId, content, profile, cwd, source, turnIndex };
         const key = sourceKey(normalized);
-        const id = key.slice(0, 24);
-        const result = insert.run(id, key, userId, deviceId, profile, sessionId, turnIndex, message.role, content, cwd, cleanText(message.createdAt, 80) || new Date().toISOString(), source);
+        const id = Number.isSafeInteger(message.seq) ? key : key.slice(0, 24);
+        const result = insert.run(id, key, userId, deviceId, profile, sessionId, turnIndex, message.role, content, cwd, cleanText(message.createdAt, 80) || new Date().toISOString(), source, Number.isSafeInteger(message.seq) && message.seq >= 0 ? message.seq : null);
         if (Number(result.changes) === 0) {
           skipped++;
           continue;
@@ -203,8 +206,18 @@ export class NodeCentralStore {
     if (options.userId) { conditions.push('m.user_id = ?'); args.push(options.userId); }
     const devices = (options.deviceIds || []).filter(Boolean).slice(0, MAX_DEVICE_FILTERS);
     if (devices.length) { conditions.push('m.device_id IN (' + devices.map(() => '?').join(', ') + ')'); args.push(...devices); }
-    if (options.profile) { conditions.push('m.profile = ?'); args.push(options.profile); }
-    if (options.excludeSessionId) { conditions.push('m.session_id <> ?'); args.push(options.excludeSessionId); }
+    if (options.profile !== undefined) { conditions.push('m.profile = ?'); args.push(options.profile); }
+    if (options.excludeSessionId) {
+      if (options.excludeDeviceId) { conditions.push('NOT (m.session_id = ? AND m.device_id = ?)'); args.push(options.excludeSessionId, options.excludeDeviceId); }
+      else { conditions.push('m.session_id <> ?'); args.push(options.excludeSessionId); }
+    }
+    if (options.workspaceScopes) {
+      if (!options.workspaceScopes.length) return [];
+      conditions.push('(' + options.workspaceScopes.map(() => '(m.device_id = ? AND m.cwd = ?)').join(' OR ') + ')');
+      for (const scope of options.workspaceScopes) args.push(scope.deviceId, scope.cwd);
+    }
+    if (options.from !== undefined) { conditions.push('m.created_at >= ?'); args.push(new Date(options.from).toISOString()); }
+    if (options.to !== undefined) { conditions.push('m.created_at <= ?'); args.push(new Date(options.to).toISOString()); }
     if (options.cwd) {
       const root = normalizedRoot(options.cwd);
       conditions.push(root === '/' ? "(m.cwd = '/' OR m.cwd LIKE '/%')" : '(m.cwd = ? OR m.cwd LIKE ?)');
@@ -214,12 +227,12 @@ export class NodeCentralStore {
     const hits = new Map();
     const primary = terms.map((term) => '"' + term.replace(/"/g, '') + '"').filter(Boolean).join(' OR ');
     if (primary) {
-      const rows = this.db.prepare('SELECT m.*, bm25(messages_fts) AS score FROM messages_fts JOIN messages m ON m.id = messages_fts.message_id WHERE messages_fts MATCH ?' + where).all(primary, ...args);
+      const rows = this.db.prepare('SELECT m.*, bm25(messages_fts) AS score FROM messages_fts JOIN messages m ON m.id = messages_fts.message_id WHERE messages_fts MATCH ?' + where + ' ORDER BY score LIMIT ?').all(primary, ...args, limit);
       for (const row of rows) hits.set(String(row.id), rowToHit(row));
     }
     const cjk = cjkQuery(terms);
     if (cjk) {
-      const rows = this.db.prepare('SELECT m.*, bm25(messages_cjk_fts) AS score FROM messages_cjk_fts JOIN messages m ON m.id = messages_cjk_fts.message_id WHERE messages_cjk_fts MATCH ?' + where).all(cjk, ...args);
+      const rows = this.db.prepare('SELECT m.*, bm25(messages_cjk_fts) AS score FROM messages_cjk_fts JOIN messages m ON m.id = messages_cjk_fts.message_id WHERE messages_cjk_fts MATCH ?' + where + ' ORDER BY score LIMIT ?').all(cjk, ...args, limit);
       for (const row of rows) {
         const hit = rowToHit(row);
         const previous = hits.get(hit.id);
@@ -314,6 +327,7 @@ function messageFromBody(value, principal) {
     deviceId: principal.deviceId,
     profile: cleanText(value.profile, 160),
     sessionId,
+    seq: Number.isSafeInteger(value.seq) && value.seq >= 0 ? value.seq : undefined,
     turnIndex,
     role,
     content,
@@ -347,7 +361,7 @@ async function readJson(req) {
 export function startCentralServer(options = {}) {
   const config = loadCentralConfig(process.env, options);
   if (!isLoopback(config.host) && !Object.keys(config.tokens).length) throw new Error('central server requires bearer tokens when bound beyond loopback');
-  const store = new NodeCentralStore(config.dbPath);
+  const store = new AsyncCentralStore(config.dbPath);
   const server = createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://' + config.host).pathname;
     if (req.method === 'GET' && path === '/healthz') return sendJson(res, 200, { ok: true });
@@ -361,12 +375,32 @@ export function startCentralServer(options = {}) {
     if (path === '/v1/ingest') {
       const raw = Array.isArray(body.messages) ? body.messages.slice(0, MAX_MESSAGES) : [];
       const messages = raw.map((item) => messageFromBody(item, principal)).filter(Boolean);
-      try { return sendJson(res, 202, store.ingest(messages)); } catch { return sendJson(res, 503, { error: 'index_unavailable' }); }
+      try { return sendJson(res, 202, await store.ingest(messages)); } catch { return sendJson(res, 503, { error: 'index_unavailable' }); }
     }
     const query = cleanText(body.query, MAX_QUERY_CHARS);
     const limit = Number(body.limit);
     try {
-      return sendJson(res, 200, { hits: store.search(query, { userId: principal.userId, profile: cleanText(body.profile, 160) || undefined, cwd: cleanText(body.cwd, 2_000) || undefined, excludeSessionId: cleanText(body.excludeSessionId, 256) || undefined, limit: Number.isSafeInteger(limit) ? limit : undefined }) });
+      const options = { userId: principal.userId, profile: cleanText(body.profile, 160) || undefined,
+        cwd: cleanText(body.cwd, 2_000) || undefined, excludeSessionId: cleanText(body.excludeSessionId, 256) || undefined,
+        limit: Number.isSafeInteger(limit) ? limit : undefined };
+      if (body.contractVersion === 1) {
+        if (!['workspace', 'all'].includes(body.scope) || typeof body.profile !== 'string') return sendJson(res, 400, { error: 'invalid_scope' });
+        options.profile = body.profile;
+        options.cwd = undefined;
+        options.excludeDeviceId = principal.deviceId;
+        if (body.scope === 'workspace') {
+          if (!Array.isArray(body.workspaceScopes) || !body.workspaceScopes.length || body.workspaceScopes.length > MAX_DEVICE_FILTERS
+            || body.workspaceScopes.some(s => !s || typeof s.deviceId !== 'string' || !s.deviceId || typeof s.cwd !== 'string' || !s.cwd)) return sendJson(res, 400, { error: 'invalid_workspace_scopes' });
+          options.workspaceScopes = body.workspaceScopes;
+        }
+        for (const key of ['from', 'to']) if (body[key] !== undefined) {
+          const time = typeof body[key] === 'number' ? body[key] : Date.parse(body[key]);
+          if (!Number.isFinite(time)) return sendJson(res, 400, { error: 'invalid_time' });
+          options[key] = time;
+        }
+        if (options.from > options.to) return sendJson(res, 400, { error: 'invalid_time_range' });
+      }
+      return sendJson(res, 200, { version: 1, hits: await store.search(query, options) });
     } catch { return sendJson(res, 503, { error: 'index_unavailable' }); }
   });
   server.listen(config.port, config.host);
