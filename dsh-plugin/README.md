@@ -1,6 +1,8 @@
 # dsh-session-memory
 
-Version 0.2.0-zzl.1 is a native DeepSeek Harness plugin. It installs two hooks:
+仓库：[DeeliN221/dsh-session-memory](https://github.com/DeeliN221/dsh-session-memory/tree/main/dsh-plugin) · 安装：`dsh plugin --profile web add ./dsh-session-memory-0.3.2.tgz`（Release 产物）。
+
+Version 0.3.2 is a native DeepSeek Harness plugin. It installs two hooks:
 
 - session/event buffers a direct human message and the last visible assistant text for a turn. On a successful turn/end, it sends the pair to the central index. Synthetic agent context, tool results, reasoning blocks, recall messages, aborted turns, and failed turns are excluded.
 - agent/pre-step recognizes a historical reference in the current direct user message, queries the central index before downstream request admission, and appends a bounded form: recall user message with session and device citations. /recall ..., /history ..., or DSH_MEMORY_FORCE_RECALL=1 force a lookup.
