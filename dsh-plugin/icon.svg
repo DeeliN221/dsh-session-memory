@@ -1,20 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
-  <title id="title">Sessions memory</title>
-  <desc id="desc">A conversation bubble wrapped around a local database cylinder</desc>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1726"/>
-      <stop offset="1" stop-color="#142f45"/>
-    </linearGradient>
-    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#80f2e0"/>
-      <stop offset="1" stop-color="#28b7c8"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <path d="M28 43c0-12 13-22 29-22h14c16 0 29 10 29 22s-13 22-29 22H55l-17 13 4-16C34 58 28 51 28 43Z" fill="none" stroke="url(#cyan)" stroke-width="6" stroke-linejoin="round"/>
-  <ellipse cx="69" cy="61" rx="21" ry="8" fill="#102637" stroke="#f4c96b" stroke-width="4"/>
-  <path d="M48 61v23c0 5 9 9 21 9s21-4 21-9V61" fill="#102637" stroke="#f4c96b" stroke-width="4"/>
-  <path d="M48 72c0 5 9 9 21 9s21-4 21-9" fill="none" stroke="#f4c96b" stroke-width="3"/>
-  <circle cx="46" cy="43" r="3" fill="#f4c96b"/><circle cx="57" cy="43" r="3" fill="#f4c96b"/><circle cx="68" cy="43" r="3" fill="#f4c96b"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Session Memory">
+  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H9.5L5 20v-1.2A2.5 2.5 0 0 1 4 16.4Z" />
+  <ellipse cx="12" cy="8.5" rx="4.5" ry="1.9" />
+  <path d="M7.5 8.5v3.1c0 1 2 1.9 4.5 1.9s4.5-.9 4.5-1.9V8.5" />
 </svg>
