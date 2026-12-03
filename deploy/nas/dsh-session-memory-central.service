@@ -1,0 +1,20 @@
+[Unit]
+Description=DSH authenticated central session memory index
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/data/dsh/plugins/dsh-session-memory
+EnvironmentFile=-/data/dsh/profiles/web/secrets/dsh-session-memory-central.env
+ExecStart=/usr/local/bin/node /data/dsh/plugins/dsh-session-memory/lib/central-node.mjs
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=true
+StandardOutput=append:/data/dsh/state/dsh-session-memory-central.log
+StandardError=append:/data/dsh/state/dsh-session-memory-central.log
+
+[Install]
+WantedBy=multi-user.target

@@ -113,6 +113,39 @@ if (command === 'wrapped') {
   process.exit(0);
 }
 
+if (command === 'recall-hook') {
+  const { parseDshRecallRequest, recallForDsh } = await import('./src/recall.ts');
+  try {
+    const input = await new Response(Bun.stdin.stream()).text();
+    const response = await recallForDsh(parseDshRecallRequest(input));
+    process.stdout.write(JSON.stringify(response) + '\n');
+  } catch (error) {
+    process.stderr.write('recall-hook: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+    process.stdout.write(JSON.stringify({ triggered: false, reason: 'empty-message', query: '', hits: [], context: '' }) + '\n');
+  }
+  process.exit(0);
+}
+
+if (command === 'central-server') {
+  const { createCentralServer, parseCentralTokens } = await import('./src/central-server.ts');
+  const dbPath = process.env.SESSIONS_CENTRAL_DB ?? '/data/dsh/sessions/central.sqlite';
+  const port = Number(process.env.SESSIONS_CENTRAL_PORT ?? '8787');
+  const host = process.env.SESSIONS_CENTRAL_HOST ?? '127.0.0.1';
+  const token = process.env.SESSIONS_CENTRAL_TOKEN;
+  const tokens = parseCentralTokens(process.env.SESSIONS_CENTRAL_TOKENS);
+  const { server } = createCentralServer({
+    dbPath,
+    port,
+    host,
+    token,
+    tokens,
+    userId: process.env.SESSIONS_CENTRAL_USER_ID ?? process.env.DSH_MEMORY_USER_ID,
+    deviceId: process.env.SESSIONS_CENTRAL_DEVICE_ID ?? process.env.DSH_MEMORY_DEVICE_ID,
+  });
+  process.stderr.write('central session index listening on ' + server.hostname + ':' + server.port + '\n');
+  await new Promise(() => {});
+}
+
 if (command === 'context') {
   const { parseContextArgs, runContext } = await import('./src/context.ts');
   await runContext(parseContextArgs(Bun.argv.slice(3)));

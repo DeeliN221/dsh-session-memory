@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Session Memory">
+  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H9.5L5 20v-1.2A2.5 2.5 0 0 1 4 16.4Z" />
+  <ellipse cx="12" cy="8.5" rx="4.5" ry="1.9" />
+  <path d="M7.5 8.5v3.1c0 1 2 1.9 4.5 1.9s4.5-.9 4.5-1.9V8.5" />
+</svg>
