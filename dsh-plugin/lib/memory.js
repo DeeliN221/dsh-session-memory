@@ -458,7 +458,17 @@ export class MemoryClient {
     if (this.centralUrl && this.fetchImpl) {
       try {
         const result = await this.post('/v1/search', body);
-        const hits = normalizeHits(result?.hits);
+        let hits = normalizeHits(result?.hits);
+        // The cwd filter is a precision aid; a turn written on another device
+        // normally has a different absolute path. Retry once without cwd when
+        // the scoped search found nothing, instead of reporting "not found".
+        if (hits.length === 0 && body.cwd) {
+          const wide = { ...body };
+          delete wide.cwd;
+          try {
+            hits = normalizeHits((await this.post('/v1/search', wide))?.hits);
+          } catch {}
+        }
         await this.writeStatus({ lastSearchAt: this.now(), lastSearchSource: 'central', lastErrorCode: null });
         return hits;
       } catch (error) {
