@@ -6,7 +6,7 @@ new turn when you refer to them. Recall works across devices only when you run
 the small central index described below; the plugin itself ships no hosted
 service and no deployment-specific configuration.
 
-Version 0.3.7 is a native DeepSeek Harness plugin. It installs two hooks:
+Version 0.3.8 is a native DeepSeek Harness plugin. It installs two hooks:
 
 - `session/event` buffers one direct human message and the last visible
   assistant text per turn. After a completed or max-tokens `turn/end` it sends
@@ -21,10 +21,10 @@ Version 0.3.7 is a native DeepSeek Harness plugin. It installs two hooks:
   force a lookup. Ordinary turns are not queried, and one session recalls at
   most once every three turns.
 
-Recall first searches the current working directory and, when that finds
-nothing, retries once without the cwd filter. Devices therefore do not need the
-same absolute mount path for cross-device recall; the scoped search only
-sharpens precision.
+Recall merges two searches: the current working directory first, then the
+same query without the cwd filter. Devices therefore do not need the same
+absolute mount path for cross-device recall; the scoped pass only sharpens
+ranking and keeps nearby turns first.
 
 ## How a turn is captured and recalled
 
@@ -147,5 +147,5 @@ do not track each other:
 | `sessions` — the standalone session search/resume CLI this fork came from (`nicknisi/sessions` upstream) | repository root `package.json` | `1.35.2-zzl.1` | `v1.34.x`                    | release-please (`.release-please-config.json`), plus `CHANGELOG.md` |
 | `dsh-session-memory` — the DSH plugin in this directory                                                  | `dsh-plugin/package.json`      | `0.3.6`        | `v0.3.2`, `v0.3.4`, `v0.3.6` | cut by hand; release-please ignores this path                       |
 
-So `1.35.2-zzl.1` is not a newer build of the plugin, and `0.3.7` is not an
+So `1.35.2-zzl.1` is not a newer build of the plugin, and `0.3.8` is not an
 older CLI. A `v0.3.x` tag releases this directory only.

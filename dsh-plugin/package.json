@@ -1,6 +1,6 @@
 {
   "name": "@deelin221/dsh-session-memory",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "Local-first SQLite session memory and on-demand cross-session recall for DeepSeek Harness.",
   "icon": "icon.svg",
   "type": "module",

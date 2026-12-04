@@ -460,13 +460,22 @@ export class MemoryClient {
         const result = await this.post('/v1/search', body);
         let hits = normalizeHits(result?.hits);
         // The cwd filter is a precision aid; a turn written on another device
-        // normally has a different absolute path. Retry once without cwd when
-        // the scoped search found nothing, instead of reporting "not found".
-        if (hits.length === 0 && body.cwd) {
+        // normally has a different absolute path, and the current device's own
+        // earlier questions can occupy every scoped slot. Merge a wider search
+        // so cross-device evidence is still recallable.
+        if (body.cwd) {
           const wide = { ...body };
           delete wide.cwd;
           try {
-            hits = normalizeHits((await this.post('/v1/search', wide))?.hits);
+            const wideHits = normalizeHits((await this.post('/v1/search', wide))?.hits);
+            const seen = new Set(hits.map((hit) => hit.sessionId + '|' + hit.snippet));
+            for (const hit of wideHits) {
+              const key = hit.sessionId + '|' + hit.snippet;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              hits.push(hit);
+            }
+            hits = hits.slice(0, MAX_HITS);
           } catch {}
         }
         await this.writeStatus({ lastSearchAt: this.now(), lastSearchSource: 'central', lastErrorCode: null });
