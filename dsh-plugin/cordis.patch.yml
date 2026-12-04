@@ -21,7 +21,7 @@
 #                                 for a non-loopback bind
 - insert:
     - id: dsh-session-memory
-      name: 'dsh-session-memory'
+      name: '@deelin221/dsh-session-memory'
       config:
         centralServer:
           enabled: !!js process.env.DSH_MEMORY_CENTRAL_SERVER === '1'
