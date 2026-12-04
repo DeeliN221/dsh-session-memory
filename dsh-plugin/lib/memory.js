@@ -463,7 +463,7 @@ export class MemoryClient {
         // normally has a different absolute path, and the current device's own
         // earlier questions can occupy every scoped slot. Merge a wider search
         // so cross-device evidence is still recallable.
-        if (body.cwd) {
+        {
           const wide = { ...body };
           delete wide.cwd;
           wide.limit = MAX_HITS;
