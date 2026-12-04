@@ -122,14 +122,17 @@ if (command === 'recall-hook') {
     process.stdout.write(JSON.stringify(response) + '\n');
   } catch (error) {
     process.stderr.write('recall-hook: ' + (error instanceof Error ? error.message : String(error)) + '\n');
-    process.stdout.write(JSON.stringify({ triggered: false, reason: 'empty-message', query: '', hits: [], context: '' }) + '\n');
+    process.stdout.write(
+      JSON.stringify({ triggered: false, reason: 'empty-message', query: '', hits: [], context: '' }) + '\n',
+    );
   }
   process.exit(0);
 }
 
 if (command === 'central-server') {
   const { createCentralServer, parseCentralTokens } = await import('./src/central-server.ts');
-  const dbPath = process.env.SESSIONS_CENTRAL_DB ?? join(homedir(), '.local', 'state', 'dsh-session-memory', 'central.sqlite');
+  const dbPath =
+    process.env.SESSIONS_CENTRAL_DB ?? join(homedir(), '.local', 'state', 'dsh-session-memory', 'central.sqlite');
   const port = Number(process.env.SESSIONS_CENTRAL_PORT ?? '8787');
   const host = process.env.SESSIONS_CENTRAL_HOST ?? '127.0.0.1';
   const token = process.env.SESSIONS_CENTRAL_TOKEN;

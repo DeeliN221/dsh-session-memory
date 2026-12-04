@@ -42,10 +42,20 @@ test('search enforces principal, repository, and current-session boundaries', ()
   store.ingest([
     message({ sessionId: 'current', content: 'shared project decision', cwd: '/projects/demo' }),
     message({ sessionId: 'old', content: 'shared project decision from old session', cwd: '/projects/demo' }),
-    message({ userId: 'other', deviceId: 'work', sessionId: 'other', content: 'shared project decision other user', cwd: '/projects/demo' }),
+    message({
+      userId: 'other',
+      deviceId: 'work',
+      sessionId: 'other',
+      content: 'shared project decision other user',
+      cwd: '/projects/demo',
+    }),
     message({ sessionId: 'outside', content: 'shared project decision outside repo', cwd: '/other' }),
   ]);
-  const hits = store.search('shared project decision', { userId: 'zzl', cwd: '/projects/demo', excludeSessionId: 'current' });
+  const hits = store.search('shared project decision', {
+    userId: 'zzl',
+    cwd: '/projects/demo',
+    excludeSessionId: 'current',
+  });
   expect(hits.map((hit) => hit.sessionId)).toEqual(['old']);
   store.close();
   rmSync(path, { force: true });

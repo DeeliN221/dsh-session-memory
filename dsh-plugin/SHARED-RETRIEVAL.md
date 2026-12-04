@@ -3,6 +3,7 @@
 This integration leaves `retrievalMode: legacy` as the memory default. Install both candidate packages into a separate profile, give FTS a **new absolute index path**, and configure the same explicit `userId`, `deviceId`, and `profile` for both. FTS refuses incompatible index identity instead of rewriting an old database. Native archives remain authoritative and unchanged.
 
 FTS options example (plugin configuration object):
+
 ```js
 { userId: 'my-user', deviceId: 'laptop', profile: 'integration',
   path: '/isolated/state/session-fts-v2.sqlite', sourceId: '/isolated/native-archive',
@@ -10,6 +11,7 @@ FTS options example (plugin configuration object):
 ```
 
 Memory options example (plugin configuration object):
+
 ```js
 { memory: {
   retrievalMode: 'shared', userId: 'my-user', deviceId: 'laptop', profile: 'integration',
@@ -20,6 +22,7 @@ Memory options example (plugin configuration object):
   }
 } }
 ```
+
 Set `DSH_MEMORY_CENTRAL_TOKEN_FILE=/private/device-tokens.json` in the isolated Host environment (or pass the existing `token` option through a private secret source). Token selection must resolve to the same configured user/device identity.
 
 `stateDir` gets a deterministic `shared-<identity hash>` subdirectory. One active producer must own each shared-state directory; give independently running profiles separate directories. The legacy outbox is neither consumed nor deleted. Do not put bearer tokens in version control.

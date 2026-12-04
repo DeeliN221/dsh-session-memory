@@ -12,7 +12,9 @@ describe('DSH recall trigger', () => {
     expect(recallTrigger({ message: '' })).toBe('empty-message');
   });
   test('force bypasses detection and cooldown', () => {
-    expect(recallTrigger({ message: '这个设计怎么样？', force: true, turnIndex: 4, lastRecallTurn: 3 })).toBe('explicit');
+    expect(recallTrigger({ message: '这个设计怎么样？', force: true, turnIndex: 4, lastRecallTurn: 3 })).toBe(
+      'explicit',
+    );
   });
   test('cooldown suppresses repeated lookups', () => {
     expect(recallTrigger({ message: '继续上次的讨论', turnIndex: 4, lastRecallTurn: 2 })).toBe('cooldown');

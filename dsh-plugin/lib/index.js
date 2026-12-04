@@ -33,7 +33,8 @@ function acceptedTurn(reason) {
 }
 
 const centralRuntimeKey = Symbol.for('dsh-session-memory.central-runtime');
-const centralRuntime = globalThis[centralRuntimeKey] || (globalThis[centralRuntimeKey] = { startPromise: undefined, running: undefined });
+const centralRuntime =
+  globalThis[centralRuntimeKey] || (globalThis[centralRuntimeKey] = { startPromise: undefined, running: undefined });
 
 function centralNumber(value, fallback) {
   const number = Number(value);
@@ -42,12 +43,13 @@ function centralNumber(value, fallback) {
 
 function startConfiguredCentralServer(options, logger) {
   const config = options?.centralServer;
-  const enabled = config?.enabled === true
-    || config?.enabled === 1
-    || config?.enabled === '1'
-    || config?.enabled === 'true'
-    || config?.enabled === "!!js process.env.DSH_MEMORY_CENTRAL_SERVER === '1'"
-      && process.env.DSH_MEMORY_CENTRAL_SERVER === '1';
+  const enabled =
+    config?.enabled === true ||
+    config?.enabled === 1 ||
+    config?.enabled === '1' ||
+    config?.enabled === 'true' ||
+    (config?.enabled === "!!js process.env.DSH_MEMORY_CENTRAL_SERVER === '1'" &&
+      process.env.DSH_MEMORY_CENTRAL_SERVER === '1');
   if (!config || !enabled || centralRuntime.startPromise) return;
   centralRuntime.startPromise = (async () => {
     try {
@@ -58,7 +60,11 @@ function startConfiguredCentralServer(options, logger) {
       if (typeof config.dbPath === 'string' && config.dbPath) serverOptions.dbPath = config.dbPath;
       const running = module.startCentralServer(serverOptions);
       centralRuntime.running = running;
-      running.server.once('listening', () => logger.info?.('dsh-session-memory: central index listening on ' + running.config.host + ':' + running.config.port));
+      running.server.once('listening', () =>
+        logger.info?.(
+          'dsh-session-memory: central index listening on ' + running.config.host + ':' + running.config.port,
+        ),
+      );
       return running;
     } catch (error) {
       centralRuntime.startPromise = undefined;
@@ -92,34 +98,49 @@ export function apply(ctx, options = {}) {
   startConfiguredCentralServer(options, logger);
   // An empty option means "not configured here": let the environment win instead
   // of overriding it with ''. The bundle patch passes '' for unset values.
-  const configuredMemory = options.memory && typeof options.memory === 'object'
-    ? Object.fromEntries(Object.entries(options.memory).filter(([, value]) => value !== '' && value !== undefined && value !== null))
-    : {};
+  const configuredMemory =
+    options.memory && typeof options.memory === 'object'
+      ? Object.fromEntries(
+          Object.entries(options.memory).filter(([, value]) => value !== '' && value !== undefined && value !== null),
+        )
+      : {};
   const client = options.client || new MemoryClient({ ...configuredMemory, ...(options.clientOptions || {}), logger });
   const sessions = new Map();
   let missingFactoryWarned = false;
-  if (client.retrievalMode === 'shared') ctx.inject(['sessionRetrieval'], (scope) => {
-    scope.effect(() => client.attachRetrieval(scope.sessionRetrieval), 'session-memory: retrieval adapter');
-  });
+  if (client.retrievalMode === 'shared')
+    ctx.inject(['sessionRetrieval'], (scope) => {
+      scope.effect(() => client.attachRetrieval(scope.sessionRetrieval), 'session-memory: retrieval adapter');
+    });
   const capture = client.retrievalMode === 'shared' ? new NativeCapture(ctx, client, logger) : null;
   if (capture) {
-    ctx.inject(['sessionQuery'], scope => {
+    ctx.inject(['sessionQuery'], (scope) => {
       scope.effect(() => {
-        void capture.replay(scope.sessionQuery).catch(error => logger.warn?.('session-memory replay: ' + error.message));
+        void capture
+          .replay(scope.sessionQuery)
+          .catch((error) => logger.warn?.('session-memory replay: ' + error.message));
         return () => capture.settle();
       }, 'session-memory: startup replay');
     });
     ctx.effect?.(() => {
-      const timer = setInterval(() => { capture.retry(); void client.flushOutbox().catch(error => logger.warn?.('session-memory outbox: ' + error.message)); }, 30000);
+      const timer = setInterval(() => {
+        capture.retry();
+        void client.flushOutbox().catch((error) => logger.warn?.('session-memory outbox: ' + error.message));
+      }, 30000);
       timer.unref();
-      return async () => { clearInterval(timer); await capture.close(); };
+      return async () => {
+        clearInterval(timer);
+        await capture.close();
+      };
     }, 'session-memory: bounded outbox retry');
   }
 
   ctx.on('session/event', (session, event) => {
     const id = sessionIdOf(session);
     if (!id || !event || typeof event.type !== 'string') return;
-    if (capture) { capture.touch(session, event); return; }
+    if (capture) {
+      capture.touch(session, event);
+      return;
+    }
     let state = sessions.get(id);
     if (!state) {
       state = { activeTurn: undefined, turns: new Map() };
@@ -160,31 +181,36 @@ export function apply(ctx, options = {}) {
     const cwd = typeof session.header?.cwd === 'string' ? session.header.cwd : '';
     const messages = [];
     const user = value.user.join('\n').trim();
-    if (user) messages.push({
-      userId: client.userId,
-      deviceId: client.deviceId,
-      profile: client.profile,
-      sessionId: id,
-      turnIndex: turn,
-      role: 'user',
-      content: user,
-      cwd,
-      createdAt: new Date(value.userTime || event.time || Date.now()).toISOString(),
-      source: 'dsh-native-hook',
-    });
-    if (value.assistant) messages.push({
-      userId: client.userId,
-      deviceId: client.deviceId,
-      profile: client.profile,
-      sessionId: id,
-      turnIndex: turn,
-      role: 'assistant',
-      content: value.assistant,
-      cwd,
-      createdAt: new Date(value.assistantTime || event.time || Date.now()).toISOString(),
-      source: 'dsh-native-hook',
-    });
-    if (messages.length > 0) void client.ingest(messages).catch((error) => logger.warn?.('dsh-session-memory ingest failed: ' + (error?.code || 'transport_error')));
+    if (user)
+      messages.push({
+        userId: client.userId,
+        deviceId: client.deviceId,
+        profile: client.profile,
+        sessionId: id,
+        turnIndex: turn,
+        role: 'user',
+        content: user,
+        cwd,
+        createdAt: new Date(value.userTime || event.time || Date.now()).toISOString(),
+        source: 'dsh-native-hook',
+      });
+    if (value.assistant)
+      messages.push({
+        userId: client.userId,
+        deviceId: client.deviceId,
+        profile: client.profile,
+        sessionId: id,
+        turnIndex: turn,
+        role: 'assistant',
+        content: value.assistant,
+        cwd,
+        createdAt: new Date(value.assistantTime || event.time || Date.now()).toISOString(),
+        source: 'dsh-native-hook',
+      });
+    if (messages.length > 0)
+      void client
+        .ingest(messages)
+        .catch((error) => logger.warn?.('dsh-session-memory ingest failed: ' + (error?.code || 'transport_error')));
   });
 
   ctx.on('session/disposed', (session) => {
@@ -192,51 +218,55 @@ export function apply(ctx, options = {}) {
     if (id) sessions.delete(id);
   });
 
-  ctx.on('agent/pre-step', async (payload, next) => {
-    if (Number(payload?.step) > 1) return next();
-    const direct = Array.isArray(payload?.messages) ? payload.messages.filter(isDirectUserMessage) : [];
-    const text = direct.map(extractText).filter(Boolean).join('\n').trim();
-    const force = client.force;
-    const reason = recallReason(text, force);
-    if (reason === 'empty-message' || reason === 'no-signal') return next();
-    const query = recallQuery(text, force);
-    const session = payload?.agent?.session;
-    const sessionId = sessionIdOf(session);
-    if (!sessionId) return next();
-    let hits;
-    let rendered;
-    try {
-      if (client.retrievalMode !== 'shared') await client.flushOutbox();
-      const turn = Number.isSafeInteger(Number(payload.turn)) ? Number(payload.turn) : 0;
-      if (!await client.shouldRecall(sessionId, turn, query.force)) return next();
-      hits = await client.search({
-        query: query.query,
-        sessionId,
-        cwd: session.header?.cwd,
-        limit: 3,
-      });
-      rendered = renderContext(hits);
-    } catch (error) {
-      logger.warn?.('dsh-session-memory recall failed: ' + (error?.code || 'transport_error'));
-      return next();
-    }
-    const decision = await next();
-    if (decision.kind === 'reject' || !rendered) return decision;
-    let message;
-    try {
-      message = await createRecallMessage(rendered, hits, options.messageFactory);
-    } catch {
-      message = undefined;
-    }
-    if (!message) {
-      if (!missingFactoryWarned) {
-        missingFactoryWarned = true;
-        logger.warn?.('dsh-session-memory: @deepseek-ai/dsh-llm unavailable; recall skipped');
+  ctx.on(
+    'agent/pre-step',
+    async (payload, next) => {
+      if (Number(payload?.step) > 1) return next();
+      const direct = Array.isArray(payload?.messages) ? payload.messages.filter(isDirectUserMessage) : [];
+      const text = direct.map(extractText).filter(Boolean).join('\n').trim();
+      const force = client.force;
+      const reason = recallReason(text, force);
+      if (reason === 'empty-message' || reason === 'no-signal') return next();
+      const query = recallQuery(text, force);
+      const session = payload?.agent?.session;
+      const sessionId = sessionIdOf(session);
+      if (!sessionId) return next();
+      let hits;
+      let rendered;
+      try {
+        if (client.retrievalMode !== 'shared') await client.flushOutbox();
+        const turn = Number.isSafeInteger(Number(payload.turn)) ? Number(payload.turn) : 0;
+        if (!(await client.shouldRecall(sessionId, turn, query.force))) return next();
+        hits = await client.search({
+          query: query.query,
+          sessionId,
+          cwd: session.header?.cwd,
+          limit: 3,
+        });
+        rendered = renderContext(hits);
+      } catch (error) {
+        logger.warn?.('dsh-session-memory recall failed: ' + (error?.code || 'transport_error'));
+        return next();
       }
-      return decision;
-    }
-    return { ...decision, messages: [...(decision.messages || []), message] };
-  }, { prepend: true });
+      const decision = await next();
+      if (decision.kind === 'reject' || !rendered) return decision;
+      let message;
+      try {
+        message = await createRecallMessage(rendered, hits, options.messageFactory);
+      } catch {
+        message = undefined;
+      }
+      if (!message) {
+        if (!missingFactoryWarned) {
+          missingFactoryWarned = true;
+          logger.warn?.('dsh-session-memory: @deepseek-ai/dsh-llm unavailable; recall skipped');
+        }
+        return decision;
+      }
+      return { ...decision, messages: [...(decision.messages || []), message] };
+    },
+    { prepend: true },
+  );
 
   logger.info?.('dsh-session-memory: native capture and pre-step recall active');
   return { client, capture, settle: () => capture?.settle() ?? Promise.resolve() };

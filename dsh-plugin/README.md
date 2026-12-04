@@ -59,7 +59,7 @@ endpoint can reach the service:
    - **Private network**: Tailscale, WireGuard, or any VPN that gives each
      device an address for the host; bind the service to that interface or to
      `127.0.0.1` behind a local proxy. No public exposure is needed.
-   The plugin does not depend on Tailscale or on any specific provider.
+     The plugin does not depend on Tailscale or on any specific provider.
 3. One bearer token per device, mapped by the service to
    `{"userId": "...", "deviceId": "..."}`. The same `userId` on all devices is
    what makes the history shared; `deviceId` identifies where a turn came from.
@@ -78,17 +78,17 @@ Set these variables in the DSH profile or process environment. The bundle patch
 reads them through `cordis.patch.yml`; an unset value stays unset instead of
 overriding the environment with an empty string.
 
-| Variable | Meaning |
-| --- | --- |
-| `DSH_MEMORY_USER_ID` | Stable user principal, identical on all devices. |
-| `DSH_MEMORY_DEVICE_ID` | Stable per-device name such as `laptop` or `desktop`. |
-| `DSH_MEMORY_CENTRAL_URL` | Base URL of your central index, for example `https://central.example.com/session-memory`. Unset means local-CLI fallback only. |
-| `DSH_MEMORY_CENTRAL_TOKEN` | Bearer token for this device (a single-token deployment). |
-| `DSH_MEMORY_CENTRAL_TOKEN_FILE` | Mode-0600 JSON token map; the client selects the token matching its user and device. |
-| `DSH_MEMORY_STATE_DIR` | Durable local queue and cooldown state. Defaults to `~/.local/state/dsh-session-memory`. |
-| `DSH_MEMORY_LOCAL_CLI` | Optional local `sessions` binary for search fallback. Defaults to `~/.local/bin/sessions`. |
-| `DSH_MEMORY_TIMEOUT_MS` | Central and local fallback deadline, bounded to 100–10000 ms. |
-| `DSH_MEMORY_FORCE_RECALL` | Set to `1` to query every direct user turn. |
+| Variable                        | Meaning                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `DSH_MEMORY_USER_ID`            | Stable user principal, identical on all devices.                                                                               |
+| `DSH_MEMORY_DEVICE_ID`          | Stable per-device name such as `laptop` or `desktop`.                                                                          |
+| `DSH_MEMORY_CENTRAL_URL`        | Base URL of your central index, for example `https://central.example.com/session-memory`. Unset means local-CLI fallback only. |
+| `DSH_MEMORY_CENTRAL_TOKEN`      | Bearer token for this device (a single-token deployment).                                                                      |
+| `DSH_MEMORY_CENTRAL_TOKEN_FILE` | Mode-0600 JSON token map; the client selects the token matching its user and device.                                           |
+| `DSH_MEMORY_STATE_DIR`          | Durable local queue and cooldown state. Defaults to `~/.local/state/dsh-session-memory`.                                       |
+| `DSH_MEMORY_LOCAL_CLI`          | Optional local `sessions` binary for search fallback. Defaults to `~/.local/bin/sessions`.                                     |
+| `DSH_MEMORY_TIMEOUT_MS`         | Central and local fallback deadline, bounded to 100–10000 ms.                                                                  |
+| `DSH_MEMORY_FORCE_RECALL`       | Set to `1` to query every direct user turn.                                                                                    |
 
 The client queues failed ingest batches in `outbox.jsonl`, retries them with
 bounded exponential backoff, and records counters and error codes in
@@ -137,10 +137,10 @@ The plugin has no UI and does not send session text to an LLM.
 This repository carries two products with two independent version lines. They
 do not track each other:
 
-| Line | Manifest | Version | Tags | Managed by |
-| --- | --- | --- | --- | --- |
-| `sessions` — the standalone session search/resume CLI this fork came from (`nicknisi/sessions` upstream) | repository root `package.json` | `1.35.2-zzl.1` | `v1.34.x` | release-please (`.release-please-config.json`), plus `CHANGELOG.md` |
-| `dsh-session-memory` — the DSH plugin in this directory | `dsh-plugin/package.json` | `0.3.6` | `v0.3.2`, `v0.3.4`, `v0.3.6` | cut by hand; release-please ignores this path |
+| Line                                                                                                     | Manifest                       | Version        | Tags                         | Managed by                                                          |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------- | ---------------------------- | ------------------------------------------------------------------- |
+| `sessions` — the standalone session search/resume CLI this fork came from (`nicknisi/sessions` upstream) | repository root `package.json` | `1.35.2-zzl.1` | `v1.34.x`                    | release-please (`.release-please-config.json`), plus `CHANGELOG.md` |
+| `dsh-session-memory` — the DSH plugin in this directory                                                  | `dsh-plugin/package.json`      | `0.3.6`        | `v0.3.2`, `v0.3.4`, `v0.3.6` | cut by hand; release-please ignores this path                       |
 
 So `1.35.2-zzl.1` is not a newer build of the plugin, and `0.3.6` is not an
 older CLI. A `v0.3.x` tag releases this directory only.

@@ -40,7 +40,7 @@ Token file shape (mode 0600, never in Git):
 
 ```json
 {
-  "token-for-laptop":  { "userId": "alice", "deviceId": "laptop" },
+  "token-for-laptop": { "userId": "alice", "deviceId": "laptop" },
   "token-for-desktop": { "userId": "alice", "deviceId": "desktop" }
 }
 ```

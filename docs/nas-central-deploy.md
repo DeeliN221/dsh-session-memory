@@ -14,19 +14,19 @@
 
 ## 1. 结论与入口
 
-| 项目 | 值 |
-| --- | --- |
-| 持久入口 | 现有 Dockge Compose 项目 `dsh-central` / 服务 `dsh` |
-| 容器 | `dsh-central`，镜像 `dsh-nas:latest` |
-| 中央服务 | 同容器独立进程 `/usr/local/bin/node /opt/dsh-session-memory/lib/central-node.mjs`，监听 `0.0.0.0:8787` |
-| 启动方式 | Compose entrypoint `/app/service/start-with-central.sh` 同时拉起 central-node 与 `run.py`；插件内自启已关闭（`DSH_MEMORY_CENTRAL_SERVER=0`） |
-| 实例数 | 验证时仅 1 个 `central-node.mjs` 进程、1 个 `00000000:2253` LISTEN socket |
-| 容器内健康检查 | `http://127.0.0.1:8787/healthz` → `200 {"ok":true}` |
-| 跨设备入口 | `https://central.example.com/session-memory`（Caddy → `dsh-central:8787`） |
-| SQLite | `/srv/dsh-session-memory/central.sqlite`（WAL），重建前后均为 17 条消息 |
-| token 文件 | `/etc/dsh-session-memory/tokens.json`，mode `0600` |
-| token principal | 3 个：`alice/nas`、`alice/laptop`、`alice/desktop` |
-| 服务状态 | `healthy`，`RestartCount=0`，启动于 `2026-11-18T19:50:00+08:00` |
+| 项目            | 值                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 持久入口        | 现有 Dockge Compose 项目 `dsh-central` / 服务 `dsh`                                                                                          |
+| 容器            | `dsh-central`，镜像 `dsh-nas:latest`                                                                                                         |
+| 中央服务        | 同容器独立进程 `/usr/local/bin/node /opt/dsh-session-memory/lib/central-node.mjs`，监听 `0.0.0.0:8787`                                       |
+| 启动方式        | Compose entrypoint `/app/service/start-with-central.sh` 同时拉起 central-node 与 `run.py`；插件内自启已关闭（`DSH_MEMORY_CENTRAL_SERVER=0`） |
+| 实例数          | 验证时仅 1 个 `central-node.mjs` 进程、1 个 `00000000:2253` LISTEN socket                                                                    |
+| 容器内健康检查  | `http://127.0.0.1:8787/healthz` → `200 {"ok":true}`                                                                                          |
+| 跨设备入口      | `https://central.example.com/session-memory`（Caddy → `dsh-central:8787`）                                                                   |
+| SQLite          | `/srv/dsh-session-memory/central.sqlite`（WAL），重建前后均为 17 条消息                                                                      |
+| token 文件      | `/etc/dsh-session-memory/tokens.json`，mode `0600`                                                                                           |
+| token principal | 3 个：`alice/nas`、`alice/laptop`、`alice/desktop`                                                                                           |
+| 服务状态        | `healthy`，`RestartCount=0`，启动于 `2026-11-18T19:50:00+08:00`                                                                              |
 
 没有启动第二个无记录的 server：central-node、DSH 和入口脚本都在现有 `dsh-central` 容器内，由同一个 Compose 服务管理。插件内 `centralServer` 自启已关闭，避免与独立进程争抢 8787。
 
@@ -63,14 +63,14 @@ bun run build
 - 说明：写本记录时 origin/main 已前进到 `de06b49`（客户端 token principal 解析、bundle memory 配置等后续修复），但 NAS 插件按本次请求固定为 1bad007。中央服务入口 `lib/central-node.mjs` 在这些提交间未变化。
 - 同步后的插件目录：`/opt/dsh-session-memory`
 
-| 文件 | SHA-256 |
-| --- | --- |
-| `lib/index.js` | `ca9d5a1e1fd41f3fb67e2c47b70a74062c43fd11dc1e2bc16e0c578edf7e95c3` |
-| `lib/memory.js` | `638c92654597972a2eb73421146fcec83ae4985a2d8a7bb37e5767c035c93cf9` |
+| 文件                   | SHA-256                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| `lib/index.js`         | `ca9d5a1e1fd41f3fb67e2c47b70a74062c43fd11dc1e2bc16e0c578edf7e95c3` |
+| `lib/memory.js`        | `638c92654597972a2eb73421146fcec83ae4985a2d8a7bb37e5767c035c93cf9` |
 | `lib/central-node.mjs` | `cdf61e21ea6ffd6ff4c7589dd76012b081f1519b9db5c20e88bc053d0d05e76f` |
-| `package.json` | `44a4f402166874193e2f6525f7d2a6c37305e1e8ba07d2631e40b0b14c9f020a` |
-| `cordis.patch.yml` | `e0b7c3aefac91864c5f9e59ea092fdd21cc37a0491b1b682772188536661fb5a` |
-| `icon.svg` | `2b4edd675e55bf42b178feb01835adb0a7e85620e7f9181105d17f734e28ecbe` |
+| `package.json`         | `44a4f402166874193e2f6525f7d2a6c37305e1e8ba07d2631e40b0b14c9f020a` |
+| `cordis.patch.yml`     | `e0b7c3aefac91864c5f9e59ea092fdd21cc37a0491b1b682772188536661fb5a` |
+| `icon.svg`             | `2b4edd675e55bf42b178feb01835adb0a7e85620e7f9181105d17f734e28ecbe` |
 
 插件版本：`0.2.0-zzl.1`。
 
@@ -103,15 +103,19 @@ secrets: /srv/docker/dsh-central/secrets -> /run/secrets (ro)
 `compose.yaml` 关键配置：
 
 ```yaml
-entrypoint: ["/bin/sh", "/app/service/start-with-central.sh"]
+entrypoint: ['/bin/sh', '/app/service/start-with-central.sh']
 environment:
-  DSH_MEMORY_CENTRAL_SERVER: '0'          # 关闭插件内自启，避免双实例
+  DSH_MEMORY_CENTRAL_SERVER: '0' # 关闭插件内自启，避免双实例
   SESSIONS_CENTRAL_HOST: 0.0.0.0
   SESSIONS_CENTRAL_PORT: '8787'
   SESSIONS_CENTRAL_DB: /srv/dsh-session-memory/central.sqlite
   SESSIONS_CENTRAL_TOKENS_FILE: /etc/dsh-session-memory/tokens.json
 healthcheck:
-  test: ["CMD-SHELL", "python3 /app/service/health.py && python3 -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8787/healthz\", timeout=3)'"]
+  test:
+    [
+      'CMD-SHELL',
+      'python3 /app/service/health.py && python3 -c ''import urllib.request; urllib.request.urlopen("http://127.0.0.1:8787/healthz", timeout=3)''',
+    ]
 ```
 
 注意：`central-node.mjs` 读取的是 `SESSIONS_CENTRAL_PORT` / `SESSIONS_CENTRAL_DB`；单独的 `PORT` / `DB` 不会被读取。
@@ -217,19 +221,19 @@ EDIT_LOG 追加记录：
 
 在容器内用 token 文件发起请求；输出只保留状态码和命中数。
 
-| 检查 | 结果 |
-| --- | --- |
-| 容器内 `GET /healthz` | `200 {"ok":true}` |
-| 公网 `GET /session-memory/healthz`，无 Authorization | `200 {"ok":true}` |
-| 公网 `POST /session-memory/v1/ingest`，无 Authorization | `401 {"error":"unauthorized"}` |
-| 公网 `POST /session-memory/v1/search`，无 Authorization | `401 {"error":"unauthorized"}` |
-| 公网 ingest/search，无效 Bearer | `401` |
-| 公网 search，有效 Bearer（laptop principal） | `200`，3 hits |
-| 容器内 search，无 Authorization | `401` |
-| 容器内 search，有效 Bearer | `200`，3 hits |
-| 容器内 ingest，有效 Bearer | `202 {"accepted":0,"skipped":1}`（幂等去重） |
-| SQLite 重启保留 | 重建前后均 `messages=17`，`journal_mode=wal` |
-| 插件哈希 | 与 1bad007 的 6 个文件一致 |
+| 检查                                                    | 结果                                         |
+| ------------------------------------------------------- | -------------------------------------------- |
+| 容器内 `GET /healthz`                                   | `200 {"ok":true}`                            |
+| 公网 `GET /session-memory/healthz`，无 Authorization    | `200 {"ok":true}`                            |
+| 公网 `POST /session-memory/v1/ingest`，无 Authorization | `401 {"error":"unauthorized"}`               |
+| 公网 `POST /session-memory/v1/search`，无 Authorization | `401 {"error":"unauthorized"}`               |
+| 公网 ingest/search，无效 Bearer                         | `401`                                        |
+| 公网 search，有效 Bearer（laptop principal）            | `200`，3 hits                                |
+| 容器内 search，无 Authorization                         | `401`                                        |
+| 容器内 search，有效 Bearer                              | `200`，3 hits                                |
+| 容器内 ingest，有效 Bearer                              | `202 {"accepted":0,"skipped":1}`（幂等去重） |
+| SQLite 重启保留                                         | 重建前后均 `messages=17`，`journal_mode=wal` |
+| 插件哈希                                                | 与 1bad007 的 6 个文件一致                   |
 
 说明：公网无 Bearer 的 401 是 Caddy 按路径跳过 Authelia 后的行为；`/session-memory` 的 API 鉴权完全由 Bearer token 承担。
 

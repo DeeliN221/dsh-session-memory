@@ -33,7 +33,12 @@ function loopback(host: string): boolean {
 }
 
 function clean(value: unknown, max: number): string {
-  return typeof value === 'string' ? value.replace(/\u0000/g, '').trim().slice(0, max) : '';
+  return typeof value === 'string'
+    ? value
+        .replace(/\u0000/g, '')
+        .trim()
+        .slice(0, max)
+    : '';
 }
 
 function bearer(request: Request): string | undefined {
@@ -44,7 +49,8 @@ function bearer(request: Request): string | undefined {
 export function parseCentralTokens(raw: string | undefined): Record<string, CentralPrincipal> {
   if (!raw?.trim()) return {};
   const parsed: unknown = JSON.parse(raw);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('SESSIONS_CENTRAL_TOKENS must be a JSON object');
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error('SESSIONS_CENTRAL_TOKENS must be a JSON object');
   const result: Record<string, CentralPrincipal> = {};
   for (const [token, value] of Object.entries(parsed)) {
     if (!token || !value || typeof value !== 'object' || Array.isArray(value)) continue;
@@ -80,7 +86,7 @@ async function readJson(request: Request): Promise<Record<string, unknown> | und
   const text = await request.text();
   if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return undefined;
   const value: unknown = JSON.parse(text);
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
 function messageFromBody(value: unknown, principal: CentralPrincipal): CentralMessage | undefined {
@@ -106,7 +112,10 @@ function messageFromBody(value: unknown, principal: CentralPrincipal): CentralMe
   };
 }
 
-export function createCentralServer(options: CentralServerOptions): { server: ReturnType<typeof Bun.serve>; store: CentralStore } {
+export function createCentralServer(options: CentralServerOptions): {
+  server: ReturnType<typeof Bun.serve>;
+  store: CentralStore;
+} {
   const host = options.host ?? '127.0.0.1';
   const tokens = options.tokens ?? {};
   if (!loopback(host) && Object.keys(tokens).length === 0 && !options.token) {
@@ -126,10 +135,16 @@ export function createCentralServer(options: CentralServerOptions): { server: Re
       if (!principal) return json({ error: 'unauthorized' }, 401);
       if (request.method === 'POST' && url.pathname === '/v1/ingest') {
         let body: Record<string, unknown> | undefined;
-        try { body = await readJson(request); } catch { return json({ error: 'invalid_json' }, 400); }
+        try {
+          body = await readJson(request);
+        } catch {
+          return json({ error: 'invalid_json' }, 400);
+        }
         if (!body) return json({ error: 'request_too_large_or_invalid' }, 413);
         const raw = Array.isArray(body.messages) ? body.messages.slice(0, MAX_MESSAGES) : [];
-        const messages = raw.map((item) => messageFromBody(item, principal)).filter((item): item is CentralMessage => item !== undefined);
+        const messages = raw
+          .map((item) => messageFromBody(item, principal))
+          .filter((item): item is CentralMessage => item !== undefined);
         try {
           return json(store.ingest(messages), 202);
         } catch {
@@ -138,7 +153,11 @@ export function createCentralServer(options: CentralServerOptions): { server: Re
       }
       if (request.method === 'POST' && url.pathname === '/v1/search') {
         let body: Record<string, unknown> | undefined;
-        try { body = await readJson(request); } catch { return json({ error: 'invalid_json' }, 400); }
+        try {
+          body = await readJson(request);
+        } catch {
+          return json({ error: 'invalid_json' }, 400);
+        }
         if (!body) return json({ error: 'request_too_large_or_invalid' }, 413);
         const query = clean(body.query, MAX_QUERY_CHARS);
         const limit = Number(body.limit);

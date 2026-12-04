@@ -8,16 +8,16 @@ Prerequisite: every device must be able to reach the same central endpoint
 (public TLS reverse proxy or private VPN), with one bearer token per device
 mapped to the same `userId`. See `dsh-plugin/README.md`.
 
-| Check | Required evidence | Status |
-| --- | --- | --- |
-| Source tests | Native hook tests, TypeScript check, central SQLite/FTS tests | verified: hook + service tests and the TypeScript check pass |
-| Central service | Persistent database path, authenticated health check, restart retention | verified: health 200, anonymous 401, scoped Bearer 200, WAL and restart retention |
-| Device A capture | A real DSH turn writes unique text from a direct user message | pending |
-| Device B recall | A new DSH session asks for the unique text and receives a cited session-reference snippet | pending |
-| Isolation | A different principal cannot search or ingest into the first principal's scope | pending |
-| Failure path | Central outage queues ingest and normal turns continue; local recall fallback is observable | pending |
-| Rollback | Previous plugin/profile artifact and restore procedure verified | pending |
-| Delivery | Commit and push contain source, bundle, deployment records, and this file | pending |
+| Check            | Required evidence                                                                           | Status                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Source tests     | Native hook tests, TypeScript check, central SQLite/FTS tests                               | verified: hook + service tests and the TypeScript check pass                      |
+| Central service  | Persistent database path, authenticated health check, restart retention                     | verified: health 200, anonymous 401, scoped Bearer 200, WAL and restart retention |
+| Device A capture | A real DSH turn writes unique text from a direct user message                               | pending                                                                           |
+| Device B recall  | A new DSH session asks for the unique text and receives a cited session-reference snippet   | pending                                                                           |
+| Isolation        | A different principal cannot search or ingest into the first principal's scope              | pending                                                                           |
+| Failure path     | Central outage queues ingest and normal turns continue; local recall fallback is observable | pending                                                                           |
+| Rollback         | Previous plugin/profile artifact and restore procedure verified                             | pending                                                                           |
+| Delivery         | Commit and push contain source, bundle, deployment records, and this file                   | pending                                                                           |
 
 ## Real DSH acceptance procedure
 

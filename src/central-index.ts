@@ -35,20 +35,27 @@ const MAX_DEVICE_FILTERS = 32;
 
 function keyFor(message: CentralMessage): string {
   return createHash('sha256')
-    .update(JSON.stringify([
-      message.userId,
-      message.deviceId,
-      message.profile ?? '',
-      message.sessionId,
-      message.turnIndex,
-      message.role,
-      message.content,
-    ]))
+    .update(
+      JSON.stringify([
+        message.userId,
+        message.deviceId,
+        message.profile ?? '',
+        message.sessionId,
+        message.turnIndex,
+        message.role,
+        message.content,
+      ]),
+    )
     .digest('hex');
 }
 
 function cleanText(value: unknown, max: number): string {
-  return typeof value === 'string' ? value.replace(/\u0000/g, '').trim().slice(0, max) : '';
+  return typeof value === 'string'
+    ? value
+        .replace(/\u0000/g, '')
+        .trim()
+        .slice(0, max)
+    : '';
 }
 
 function searchTerms(query: string): string[] {
@@ -217,22 +224,29 @@ export class CentralStore {
     }
     const where = conditions.length > 0 ? ' AND ' + conditions.join(' AND ') : '';
     const hits = new Map<string, CentralSearchHit>();
-    const primaryQuery = terms.map((term) => `"${term.replace(/"/g, '')}"`).filter(Boolean).join(' OR ');
+    const primaryQuery = terms
+      .map((term) => `"${term.replace(/"/g, '')}"`)
+      .filter(Boolean)
+      .join(' OR ');
     if (primaryQuery) {
-      const rows = this.db.query(
-        `SELECT m.*, bm25(messages_fts) AS score
+      const rows = this.db
+        .query(
+          `SELECT m.*, bm25(messages_fts) AS score
          FROM messages_fts JOIN messages m ON m.id = messages_fts.message_id
          WHERE messages_fts MATCH ?${where}`,
-      ).all(primaryQuery, ...(conditionArgs as any[])) as any[];
+        )
+        .all(primaryQuery, ...(conditionArgs as any[])) as any[];
       for (const row of rows) hits.set(String(row.id), rowToHit(row));
     }
     const cjkMatch = cjkQuery(terms);
     if (cjkMatch) {
-      const rows = this.db.query(
-        `SELECT m.*, bm25(messages_cjk_fts) AS score
+      const rows = this.db
+        .query(
+          `SELECT m.*, bm25(messages_cjk_fts) AS score
          FROM messages_cjk_fts JOIN messages m ON m.id = messages_cjk_fts.message_id
          WHERE messages_cjk_fts MATCH ?${where}`,
-      ).all(cjkMatch, ...(conditionArgs as any[])) as any[];
+        )
+        .all(cjkMatch, ...(conditionArgs as any[])) as any[];
       for (const row of rows) {
         const hit = rowToHit(row);
         const previous = hits.get(hit.id);
@@ -242,15 +256,17 @@ export class CentralStore {
     return [...hits.values()]
       .sort((a, b) => a.score - b.score || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
       .slice(0, limit)
-      .map((hit) => hasCjk(hit.content) ? { ...hit, content: cjkSnippet(hit.content, terms) } : hit);
+      .map((hit) => (hasCjk(hit.content) ? { ...hit, content: cjkSnippet(hit.content, terms) } : hit));
   }
 
   private backfillCjkIndex(): void {
-    const rows = this.db.query(
-      `SELECT m.id, m.content FROM messages m
+    const rows = this.db
+      .query(
+        `SELECT m.id, m.content FROM messages m
        LEFT JOIN messages_cjk_indexed i ON i.message_id = m.id
        WHERE i.message_id IS NULL`,
-    ).all() as { id: string; content: string }[];
+      )
+      .all() as { id: string; content: string }[];
     if (rows.length === 0) return;
     const insert = this.db.query('INSERT INTO messages_cjk_fts (message_id, cjk) VALUES (?, ?)');
     const mark = this.db.query('INSERT OR IGNORE INTO messages_cjk_indexed (message_id) VALUES (?)');

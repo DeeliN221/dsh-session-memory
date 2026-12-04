@@ -37,9 +37,19 @@ function assistant(text) {
 test('native session events capture only direct user and final visible assistant text', async () => {
   const calls = [];
   const client = {
-    userId: 'alice', deviceId: 'mac', profile: 'web',
-    async ingest(messages) { calls.push(messages); },
-    async flushOutbox() {}, async shouldRecall() { return false; }, async search() { return []; },
+    userId: 'alice',
+    deviceId: 'mac',
+    profile: 'web',
+    async ingest(messages) {
+      calls.push(messages);
+    },
+    async flushOutbox() {},
+    async shouldRecall() {
+      return false;
+    },
+    async search() {
+      return [];
+    },
   };
   const { ctx, listeners } = harness();
   apply(ctx, { client });
@@ -52,7 +62,10 @@ test('native session events capture only direct user and final visible assistant
   event(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } }, time: 1004 });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].map((item) => item.content), ['唯一用户输入', '最终可见答复']);
+  assert.deepEqual(
+    calls[0].map((item) => item.content),
+    ['唯一用户输入', '最终可见答复'],
+  );
   assert.equal(extractText(assistant('答复')), '答复');
   assert.equal(calls[0][0].source, 'dsh-native-hook');
 });
@@ -60,19 +73,52 @@ test('native session events capture only direct user and final visible assistant
 test('pre-step retrieves before downstream admission and appends cited recall message', async () => {
   const order = [];
   const client = {
-    userId: 'alice', deviceId: 'work', profile: 'web', force: false,
-    async flushOutbox() { order.push('flush'); },
-    async shouldRecall() { order.push('cooldown'); return true; },
-    async search() { order.push('search'); return [{ sessionId: 'old-session', deviceId: 'mac', role: 'user', createdAt: '2026-11-18T08:00:00Z', cwd: '/repo', content: '以前决定使用 SQLite' }]; },
+    userId: 'alice',
+    deviceId: 'work',
+    profile: 'web',
+    force: false,
+    async flushOutbox() {
+      order.push('flush');
+    },
+    async shouldRecall() {
+      order.push('cooldown');
+      return true;
+    },
+    async search() {
+      order.push('search');
+      return [
+        {
+          sessionId: 'old-session',
+          deviceId: 'mac',
+          role: 'user',
+          createdAt: '2026-11-18T08:00:00Z',
+          cwd: '/repo',
+          content: '以前决定使用 SQLite',
+        },
+      ];
+    },
     async ingest() {},
   };
   const { ctx, listeners } = harness();
-  apply(ctx, { client, messageFactory(input) { return { role: 'user', ...input, id: 'recall-1' }; } });
+  apply(ctx, {
+    client,
+    messageFactory(input) {
+      return { role: 'user', ...input, id: 'recall-1' };
+    },
+  });
   const direct = user('查一下我们上次决定什么');
-  const result = await listeners.get('agent/pre-step')({
-    agent: { session: { id: 'current', header: { cwd: '/repo' } } },
-    messages: [direct], turn: 4, step: 1,
-  }, async () => { order.push('next'); return { kind: 'enter', messages: [direct] }; });
+  const result = await listeners.get('agent/pre-step')(
+    {
+      agent: { session: { id: 'current', header: { cwd: '/repo' } } },
+      messages: [direct],
+      turn: 4,
+      step: 1,
+    },
+    async () => {
+      order.push('next');
+      return { kind: 'enter', messages: [direct] };
+    },
+  );
   assert.deepEqual(order, ['flush', 'cooldown', 'search', 'next']);
   assert.equal(result.messages.length, 2);
   assert.equal(result.messages[1].source.kind, 'session-reference');
@@ -83,10 +129,18 @@ test('pre-step retrieves before downstream admission and appends cited recall me
 test('cooldown state survives a new native hook client', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'dsh-memory-test-'));
   try {
-    const first = new MemoryClient({ env: { DSH_MEMORY_STATE_DIR: stateDir, USER: 'alice' }, stateDir, centralUrl: '' });
+    const first = new MemoryClient({
+      env: { DSH_MEMORY_STATE_DIR: stateDir, USER: 'alice' },
+      stateDir,
+      centralUrl: '',
+    });
     assert.equal(await first.shouldRecall('session-1', 1), true);
     assert.equal(await first.shouldRecall('session-1', 2), false);
-    const second = new MemoryClient({ env: { DSH_MEMORY_STATE_DIR: stateDir, USER: 'alice' }, stateDir, centralUrl: '' });
+    const second = new MemoryClient({
+      env: { DSH_MEMORY_STATE_DIR: stateDir, USER: 'alice' },
+      stateDir,
+      centralUrl: '',
+    });
     assert.equal(await second.shouldRecall('session-1', 2), false);
     assert.equal(await second.shouldRecall('session-1', 4), true);
     const status = JSON.parse(await readFile(join(stateDir, 'cooldowns.json'), 'utf8'));
@@ -104,11 +158,27 @@ test('central outage queues ingest and local search remains available', async ()
       stateDir,
       centralUrl: 'http://nas:8787',
       token: 'secret-token',
-      userId: 'alice', deviceId: 'mac',
-      fetchImpl: async (url, init) => { requests.push({ url, init }); throw new Error('offline'); },
+      userId: 'alice',
+      deviceId: 'mac',
+      fetchImpl: async (url, init) => {
+        requests.push({ url, init });
+        throw new Error('offline');
+      },
       localSearch: async () => [{ sessionId: 'local-old', content: 'local fallback hit', role: 'user' }],
     });
-    assert.deepEqual(await client.ingest([{ userId: 'body-user', deviceId: 'body-device', sessionId: 's', turnIndex: 1, role: 'user', content: 'queued text' }]), { accepted: 0, queued: 1 });
+    assert.deepEqual(
+      await client.ingest([
+        {
+          userId: 'body-user',
+          deviceId: 'body-device',
+          sessionId: 's',
+          turnIndex: 1,
+          role: 'user',
+          content: 'queued text',
+        },
+      ]),
+      { accepted: 0, queued: 1 },
+    );
     const outbox = await readFile(join(stateDir, 'outbox.jsonl'), 'utf8');
     assert.match(outbox, /queued text/);
     assert.equal(requests[0].init.headers.authorization, 'Bearer secret-token');
@@ -130,10 +200,18 @@ test('token file selects the authenticated device principal without exposing the
   try {
     await writeFile(tokenFile, JSON.stringify({ 'token-mac': { userId: 'alice', deviceId: 'mac' } }), { mode: 0o600 });
     const client = new MemoryClient({
-      env: { DSH_MEMORY_STATE_DIR: stateDir, DSH_MEMORY_USER_ID: 'alice', DSH_MEMORY_DEVICE_ID: 'mac', DSH_MEMORY_CENTRAL_TOKEN_FILE: tokenFile },
+      env: {
+        DSH_MEMORY_STATE_DIR: stateDir,
+        DSH_MEMORY_USER_ID: 'alice',
+        DSH_MEMORY_DEVICE_ID: 'mac',
+        DSH_MEMORY_CENTRAL_TOKEN_FILE: tokenFile,
+      },
       stateDir,
       centralUrl: 'http://nas:8787',
-      fetchImpl: async (url, init) => { requests.push({ url, init }); return new Response(JSON.stringify({ hits: [] }), { status: 200 }); },
+      fetchImpl: async (url, init) => {
+        requests.push({ url, init });
+        return new Response(JSON.stringify({ hits: [] }), { status: 200 });
+      },
     });
     assert.deepEqual(await client.search({ query: 'history', sessionId: 'current' }), []);
     assert.equal(requests[0].init.headers.authorization, 'Bearer token-mac');

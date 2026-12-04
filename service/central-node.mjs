@@ -15,7 +15,12 @@ const SCRIPT = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u30FC]/u;
 const LETTER = /[\p{L}\p{N}\p{M}]/u;
 
 function cleanText(value, max) {
-  return typeof value === 'string' ? value.replace(/\u0000/g, '').trim().slice(0, max) : '';
+  return typeof value === 'string'
+    ? value
+        .replace(/\u0000/g, '')
+        .trim()
+        .slice(0, max)
+    : '';
 }
 
 function hasCjk(text) {
@@ -78,7 +83,15 @@ function cjkTerm(term) {
     }
     const chars = [...seg.text];
     if (chars.length === 1) parts.push('"' + seg.text + '"*');
-    else parts.push('"' + chars.slice(0, -1).map((ch, i) => ch + chars[i + 1]).join(' ') + '"');
+    else
+      parts.push(
+        '"' +
+          chars
+            .slice(0, -1)
+            .map((ch, i) => ch + chars[i + 1])
+            .join(' ') +
+          '"',
+      );
   }
   return parts.length === 1 ? parts[0] : parts.length ? '(' + parts.join(' AND ') + ')' : '';
 }
@@ -115,8 +128,15 @@ function normalizedRoot(cwd) {
 
 function sourceKey(message) {
   const identity = [message.userId, message.deviceId, message.profile || '', message.sessionId];
-  return createHash('sha256').update(JSON.stringify(Number.isSafeInteger(message.seq)
-    ? [...identity, message.seq] : [...identity, message.turnIndex, message.role, message.content])).digest('hex');
+  return createHash('sha256')
+    .update(
+      JSON.stringify(
+        Number.isSafeInteger(message.seq)
+          ? [...identity, message.seq]
+          : [...identity, message.turnIndex, message.role, message.content],
+      ),
+    )
+    .digest('hex');
 }
 
 function rowToHit(row) {
@@ -143,8 +163,16 @@ export class NodeCentralStore {
     mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON;');
-    this.db.exec("CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, source_key TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, device_id TEXT NOT NULL, profile TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL, turn_index INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('user', 'assistant')), content TEXT NOT NULL, cwd TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT NOT NULL DEFAULT ''); CREATE INDEX IF NOT EXISTS messages_user_session_idx ON messages(user_id, session_id, turn_index); CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(message_id UNINDEXED, content, user_id UNINDEXED, device_id UNINDEXED, session_id UNINDEXED); CREATE VIRTUAL TABLE IF NOT EXISTS messages_cjk_fts USING fts5(message_id UNINDEXED, cjk); CREATE TABLE IF NOT EXISTS messages_cjk_indexed (message_id TEXT PRIMARY KEY);");
-    if (!this.db.prepare('PRAGMA table_info(messages)').all().some(c => c.name === 'seq')) this.db.exec('ALTER TABLE messages ADD COLUMN seq INTEGER');
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, source_key TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, device_id TEXT NOT NULL, profile TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL, turn_index INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('user', 'assistant')), content TEXT NOT NULL, cwd TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, source TEXT NOT NULL DEFAULT ''); CREATE INDEX IF NOT EXISTS messages_user_session_idx ON messages(user_id, session_id, turn_index); CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(message_id UNINDEXED, content, user_id UNINDEXED, device_id UNINDEXED, session_id UNINDEXED); CREATE VIRTUAL TABLE IF NOT EXISTS messages_cjk_fts USING fts5(message_id UNINDEXED, cjk); CREATE TABLE IF NOT EXISTS messages_cjk_indexed (message_id TEXT PRIMARY KEY);",
+    );
+    if (
+      !this.db
+        .prepare('PRAGMA table_info(messages)')
+        .all()
+        .some((c) => c.name === 'seq')
+    )
+      this.db.exec('ALTER TABLE messages ADD COLUMN seq INTEGER');
     this.backfillCjkIndex();
   }
 
@@ -155,8 +183,12 @@ export class NodeCentralStore {
   ingest(messages) {
     let accepted = 0;
     let skipped = 0;
-    const insert = this.db.prepare('INSERT OR IGNORE INTO messages (id, source_key, user_id, device_id, profile, session_id, turn_index, role, content, cwd, created_at, source, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    const fts = this.db.prepare('INSERT INTO messages_fts (message_id, content, user_id, device_id, session_id) VALUES (?, ?, ?, ?, ?)');
+    const insert = this.db.prepare(
+      'INSERT OR IGNORE INTO messages (id, source_key, user_id, device_id, profile, session_id, turn_index, role, content, cwd, created_at, source, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    const fts = this.db.prepare(
+      'INSERT INTO messages_fts (message_id, content, user_id, device_id, session_id) VALUES (?, ?, ?, ?, ?)',
+    );
     const cjk = this.db.prepare('INSERT INTO messages_cjk_fts (message_id, cjk) VALUES (?, ?)');
     const markCjk = this.db.prepare('INSERT OR IGNORE INTO messages_cjk_indexed (message_id) VALUES (?)');
     this.db.exec('BEGIN IMMEDIATE');
@@ -170,14 +202,36 @@ export class NodeCentralStore {
         const cwd = cleanText(message?.cwd, 2_000);
         const source = cleanText(message?.source, 160);
         const turnIndex = Number(message?.turnIndex);
-        if (!userId || !deviceId || !sessionId || !content || !Number.isSafeInteger(turnIndex) || turnIndex < 0 || (message.role !== 'user' && message.role !== 'assistant')) {
+        if (
+          !userId ||
+          !deviceId ||
+          !sessionId ||
+          !content ||
+          !Number.isSafeInteger(turnIndex) ||
+          turnIndex < 0 ||
+          (message.role !== 'user' && message.role !== 'assistant')
+        ) {
           skipped++;
           continue;
         }
         const normalized = { ...message, userId, deviceId, sessionId, content, profile, cwd, source, turnIndex };
         const key = sourceKey(normalized);
         const id = Number.isSafeInteger(message.seq) ? key : key.slice(0, 24);
-        const result = insert.run(id, key, userId, deviceId, profile, sessionId, turnIndex, message.role, content, cwd, cleanText(message.createdAt, 80) || new Date().toISOString(), source, Number.isSafeInteger(message.seq) && message.seq >= 0 ? message.seq : null);
+        const result = insert.run(
+          id,
+          key,
+          userId,
+          deviceId,
+          profile,
+          sessionId,
+          turnIndex,
+          message.role,
+          content,
+          cwd,
+          cleanText(message.createdAt, 80) || new Date().toISOString(),
+          source,
+          Number.isSafeInteger(message.seq) && message.seq >= 0 ? message.seq : null,
+        );
         if (Number(result.changes) === 0) {
           skipped++;
           continue;
@@ -204,21 +258,41 @@ export class NodeCentralStore {
     const limit = Math.max(1, Math.min(20, Number.isSafeInteger(options.limit) ? options.limit : 5));
     const conditions = [];
     const args = [];
-    if (options.userId) { conditions.push('m.user_id = ?'); args.push(options.userId); }
+    if (options.userId) {
+      conditions.push('m.user_id = ?');
+      args.push(options.userId);
+    }
     const devices = (options.deviceIds || []).filter(Boolean).slice(0, MAX_DEVICE_FILTERS);
-    if (devices.length) { conditions.push('m.device_id IN (' + devices.map(() => '?').join(', ') + ')'); args.push(...devices); }
-    if (options.profile !== undefined) { conditions.push('m.profile = ?'); args.push(options.profile); }
+    if (devices.length) {
+      conditions.push('m.device_id IN (' + devices.map(() => '?').join(', ') + ')');
+      args.push(...devices);
+    }
+    if (options.profile !== undefined) {
+      conditions.push('m.profile = ?');
+      args.push(options.profile);
+    }
     if (options.excludeSessionId) {
-      if (options.excludeDeviceId) { conditions.push('NOT (m.session_id = ? AND m.device_id = ?)'); args.push(options.excludeSessionId, options.excludeDeviceId); }
-      else { conditions.push('m.session_id <> ?'); args.push(options.excludeSessionId); }
+      if (options.excludeDeviceId) {
+        conditions.push('NOT (m.session_id = ? AND m.device_id = ?)');
+        args.push(options.excludeSessionId, options.excludeDeviceId);
+      } else {
+        conditions.push('m.session_id <> ?');
+        args.push(options.excludeSessionId);
+      }
     }
     if (options.workspaceScopes) {
       if (!options.workspaceScopes.length) return [];
       conditions.push('(' + options.workspaceScopes.map(() => '(m.device_id = ? AND m.cwd = ?)').join(' OR ') + ')');
       for (const scope of options.workspaceScopes) args.push(scope.deviceId, scope.cwd);
     }
-    if (options.from !== undefined) { conditions.push('m.created_at >= ?'); args.push(new Date(options.from).toISOString()); }
-    if (options.to !== undefined) { conditions.push('m.created_at <= ?'); args.push(new Date(options.to).toISOString()); }
+    if (options.from !== undefined) {
+      conditions.push('m.created_at >= ?');
+      args.push(new Date(options.from).toISOString());
+    }
+    if (options.to !== undefined) {
+      conditions.push('m.created_at <= ?');
+      args.push(new Date(options.to).toISOString());
+    }
     if (options.cwd) {
       const root = normalizedRoot(options.cwd);
       conditions.push(root === '/' ? "(m.cwd = '/' OR m.cwd LIKE '/%')" : '(m.cwd = ? OR m.cwd LIKE ?)');
@@ -226,25 +300,47 @@ export class NodeCentralStore {
     }
     const where = conditions.length ? ' AND ' + conditions.join(' AND ') : '';
     const hits = new Map();
-    const primary = terms.map((term) => '"' + term.replace(/"/g, '') + '"').filter(Boolean).join(' OR ');
+    const primary = terms
+      .map((term) => '"' + term.replace(/"/g, '') + '"')
+      .filter(Boolean)
+      .join(' OR ');
     if (primary) {
-      const rows = this.db.prepare('SELECT m.*, bm25(messages_fts) AS score FROM messages_fts JOIN messages m ON m.id = messages_fts.message_id WHERE messages_fts MATCH ?' + where + ' ORDER BY score LIMIT ?').all(primary, ...args, limit);
+      const rows = this.db
+        .prepare(
+          'SELECT m.*, bm25(messages_fts) AS score FROM messages_fts JOIN messages m ON m.id = messages_fts.message_id WHERE messages_fts MATCH ?' +
+            where +
+            ' ORDER BY score LIMIT ?',
+        )
+        .all(primary, ...args, limit);
       for (const row of rows) hits.set(String(row.id), rowToHit(row));
     }
     const cjk = cjkQuery(terms);
     if (cjk) {
-      const rows = this.db.prepare('SELECT m.*, bm25(messages_cjk_fts) AS score FROM messages_cjk_fts JOIN messages m ON m.id = messages_cjk_fts.message_id WHERE messages_cjk_fts MATCH ?' + where + ' ORDER BY score LIMIT ?').all(cjk, ...args, limit);
+      const rows = this.db
+        .prepare(
+          'SELECT m.*, bm25(messages_cjk_fts) AS score FROM messages_cjk_fts JOIN messages m ON m.id = messages_cjk_fts.message_id WHERE messages_cjk_fts MATCH ?' +
+            where +
+            ' ORDER BY score LIMIT ?',
+        )
+        .all(cjk, ...args, limit);
       for (const row of rows) {
         const hit = rowToHit(row);
         const previous = hits.get(hit.id);
         if (!previous || hit.score < previous.score) hits.set(hit.id, hit);
       }
     }
-    return [...hits.values()].sort((a, b) => a.score - b.score || b.createdAt.localeCompare(a.createdAt)).slice(0, limit).map((hit) => hasCjk(hit.content) ? { ...hit, content: cjkSnippet(hit.content, terms) } : hit);
+    return [...hits.values()]
+      .sort((a, b) => a.score - b.score || b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((hit) => (hasCjk(hit.content) ? { ...hit, content: cjkSnippet(hit.content, terms) } : hit));
   }
 
   backfillCjkIndex() {
-    const rows = this.db.prepare('SELECT m.id, m.content FROM messages m LEFT JOIN messages_cjk_indexed i ON i.message_id = m.id WHERE i.message_id IS NULL').all();
+    const rows = this.db
+      .prepare(
+        'SELECT m.id, m.content FROM messages m LEFT JOIN messages_cjk_indexed i ON i.message_id = m.id WHERE i.message_id IS NULL',
+      )
+      .all();
     if (!rows.length) return;
     const insert = this.db.prepare('INSERT INTO messages_cjk_fts (message_id, cjk) VALUES (?, ?)');
     const mark = this.db.prepare('INSERT OR IGNORE INTO messages_cjk_indexed (message_id) VALUES (?)');
@@ -270,7 +366,8 @@ function isLoopback(host) {
 function parseTokenObject(value) {
   if (!value) return {};
   const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('central token configuration must be an object');
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error('central token configuration must be an object');
   const result = {};
   for (const [token, principal] of Object.entries(parsed)) {
     const userId = cleanText(principal?.userId, 160);
@@ -283,13 +380,22 @@ function parseTokenObject(value) {
 export function loadCentralConfig(env = process.env, overrides = {}) {
   const host = overrides.host || env.SESSIONS_CENTRAL_HOST || '127.0.0.1';
   // Port 0 is a valid ephemeral request; only an unset or empty override falls back.
-  const portSource = overrides.port === undefined || overrides.port === null || overrides.port === ''
-    ? env.SESSIONS_CENTRAL_PORT ?? 8787
-    : overrides.port;
+  const portSource =
+    overrides.port === undefined || overrides.port === null || overrides.port === ''
+      ? (env.SESSIONS_CENTRAL_PORT ?? 8787)
+      : overrides.port;
   const port = Number(portSource);
-  const dbPath = overrides.dbPath || env.SESSIONS_CENTRAL_DB || join(homedir(), '.local', 'state', 'dsh-session-memory', 'central.sqlite');
+  const dbPath =
+    overrides.dbPath ||
+    env.SESSIONS_CENTRAL_DB ||
+    join(homedir(), '.local', 'state', 'dsh-session-memory', 'central.sqlite');
   let tokens = {};
-  const tokenFile = env.SESSIONS_CENTRAL_TOKENS_FILE || ['/run/secrets/dsh-session-memory.tokens.json', join(homedir(), '.config', 'dsh-session-memory', 'tokens.json')].find(existsSync);
+  const tokenFile =
+    env.SESSIONS_CENTRAL_TOKENS_FILE ||
+    [
+      '/run/secrets/dsh-session-memory.tokens.json',
+      join(homedir(), '.config', 'dsh-session-memory', 'tokens.json'),
+    ].find(existsSync);
   if (tokenFile) {
     const mode = statSync(tokenFile).mode & 0o777;
     if (mode & 0o077) throw new Error('central tokens file must be mode 0600 or stricter');
@@ -304,7 +410,8 @@ export function loadCentralConfig(env = process.env, overrides = {}) {
     tokens = { [env.SESSIONS_CENTRAL_TOKEN]: { userId, deviceId } };
   }
   if (overrides.tokens) tokens = overrides.tokens;
-  if (!isLoopback(host) && !Object.keys(tokens).length) throw new Error('central server requires bearer tokens when bound beyond loopback');
+  if (!isLoopback(host) && !Object.keys(tokens).length)
+    throw new Error('central server requires bearer tokens when bound beyond loopback');
   return { host, port, dbPath, tokens };
 }
 
@@ -344,13 +451,18 @@ function messageFromBody(value, principal) {
 
 function sendJson(res, status, value) {
   const body = JSON.stringify(value) + '\n';
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(body) });
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(body),
+  });
   res.end(body);
 }
 
 async function readJson(req) {
   const declared = Number(req.headers['content-length'] || 0);
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw Object.assign(new Error('too_large'), { statusCode: 413 });
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES)
+    throw Object.assign(new Error('too_large'), { statusCode: 413 });
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -359,54 +471,80 @@ async function readJson(req) {
     chunks.push(chunk);
   }
   const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Object.assign(new Error('invalid'), { statusCode: 413 });
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw Object.assign(new Error('invalid'), { statusCode: 413 });
   return parsed;
 }
 
 export function startCentralServer(options = {}) {
   const config = loadCentralConfig(process.env, options);
-  if (!isLoopback(config.host) && !Object.keys(config.tokens).length) throw new Error('central server requires bearer tokens when bound beyond loopback');
+  if (!isLoopback(config.host) && !Object.keys(config.tokens).length)
+    throw new Error('central server requires bearer tokens when bound beyond loopback');
   const store = new AsyncCentralStore(config.dbPath);
   const server = createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://' + config.host).pathname;
     if (req.method === 'GET' && path === '/healthz') return sendJson(res, 200, { ok: true });
     const principal = principalFor(req, config);
     if (!principal) return sendJson(res, 401, { error: 'unauthorized' });
-    if (req.method !== 'POST' || (path !== '/v1/ingest' && path !== '/v1/search')) return sendJson(res, 404, { error: 'not_found' });
+    if (req.method !== 'POST' || (path !== '/v1/ingest' && path !== '/v1/search'))
+      return sendJson(res, 404, { error: 'not_found' });
     let body;
-    try { body = await readJson(req); } catch (error) {
-      return sendJson(res, error.statusCode === 413 ? 413 : 400, { error: error.statusCode === 413 ? 'request_too_large_or_invalid' : 'invalid_json' });
+    try {
+      body = await readJson(req);
+    } catch (error) {
+      return sendJson(res, error.statusCode === 413 ? 413 : 400, {
+        error: error.statusCode === 413 ? 'request_too_large_or_invalid' : 'invalid_json',
+      });
     }
     if (path === '/v1/ingest') {
       const raw = Array.isArray(body.messages) ? body.messages.slice(0, MAX_MESSAGES) : [];
       const messages = raw.map((item) => messageFromBody(item, principal)).filter(Boolean);
-      try { return sendJson(res, 202, await store.ingest(messages)); } catch { return sendJson(res, 503, { error: 'index_unavailable' }); }
+      try {
+        return sendJson(res, 202, await store.ingest(messages));
+      } catch {
+        return sendJson(res, 503, { error: 'index_unavailable' });
+      }
     }
     const query = cleanText(body.query, MAX_QUERY_CHARS);
     const limit = Number(body.limit);
     try {
-      const options = { userId: principal.userId, profile: cleanText(body.profile, 160) || undefined,
-        cwd: cleanText(body.cwd, 2_000) || undefined, excludeSessionId: cleanText(body.excludeSessionId, 256) || undefined,
-        limit: Number.isSafeInteger(limit) ? limit : undefined };
+      const options = {
+        userId: principal.userId,
+        profile: cleanText(body.profile, 160) || undefined,
+        cwd: cleanText(body.cwd, 2_000) || undefined,
+        excludeSessionId: cleanText(body.excludeSessionId, 256) || undefined,
+        limit: Number.isSafeInteger(limit) ? limit : undefined,
+      };
       if (body.contractVersion === 1) {
-        if (!['workspace', 'all'].includes(body.scope) || typeof body.profile !== 'string') return sendJson(res, 400, { error: 'invalid_scope' });
+        if (!['workspace', 'all'].includes(body.scope) || typeof body.profile !== 'string')
+          return sendJson(res, 400, { error: 'invalid_scope' });
         options.profile = body.profile;
         options.cwd = undefined;
         options.excludeDeviceId = principal.deviceId;
         if (body.scope === 'workspace') {
-          if (!Array.isArray(body.workspaceScopes) || !body.workspaceScopes.length || body.workspaceScopes.length > MAX_DEVICE_FILTERS
-            || body.workspaceScopes.some(s => !s || typeof s.deviceId !== 'string' || !s.deviceId || typeof s.cwd !== 'string' || !s.cwd)) return sendJson(res, 400, { error: 'invalid_workspace_scopes' });
+          if (
+            !Array.isArray(body.workspaceScopes) ||
+            !body.workspaceScopes.length ||
+            body.workspaceScopes.length > MAX_DEVICE_FILTERS ||
+            body.workspaceScopes.some(
+              (s) => !s || typeof s.deviceId !== 'string' || !s.deviceId || typeof s.cwd !== 'string' || !s.cwd,
+            )
+          )
+            return sendJson(res, 400, { error: 'invalid_workspace_scopes' });
           options.workspaceScopes = body.workspaceScopes;
         }
-        for (const key of ['from', 'to']) if (body[key] !== undefined) {
-          const time = typeof body[key] === 'number' ? body[key] : Date.parse(body[key]);
-          if (!Number.isFinite(time)) return sendJson(res, 400, { error: 'invalid_time' });
-          options[key] = time;
-        }
+        for (const key of ['from', 'to'])
+          if (body[key] !== undefined) {
+            const time = typeof body[key] === 'number' ? body[key] : Date.parse(body[key]);
+            if (!Number.isFinite(time)) return sendJson(res, 400, { error: 'invalid_time' });
+            options[key] = time;
+          }
         if (options.from > options.to) return sendJson(res, 400, { error: 'invalid_time_range' });
       }
       return sendJson(res, 200, { version: 1, hits: await store.search(query, options) });
-    } catch { return sendJson(res, 503, { error: 'index_unavailable' }); }
+    } catch {
+      return sendJson(res, 503, { error: 'index_unavailable' });
+    }
   });
   server.listen(config.port, config.host);
   return { server, store, config };
@@ -414,7 +552,13 @@ export function startCentralServer(options = {}) {
 
 if (process.argv[1] && new URL('file:' + process.argv[1]).href === import.meta.url) {
   const running = startCentralServer();
-  process.once('SIGTERM', () => { running.server.close(() => running.store.close()); });
-  process.once('SIGINT', () => { running.server.close(() => running.store.close()); });
-  console.log(JSON.stringify({ ok: true, host: running.config.host, port: running.config.port, dbPath: running.config.dbPath }));
+  process.once('SIGTERM', () => {
+    running.server.close(() => running.store.close());
+  });
+  process.once('SIGINT', () => {
+    running.server.close(() => running.store.close());
+  });
+  console.log(
+    JSON.stringify({ ok: true, host: running.config.host, port: running.config.port, dbPath: running.config.dbPath }),
+  );
 }
