@@ -466,6 +466,7 @@ export class MemoryClient {
         if (body.cwd) {
           const wide = { ...body };
           delete wide.cwd;
+          wide.limit = MAX_HITS;
           try {
             const wideHits = normalizeHits((await this.post('/v1/search', wide))?.hits);
             const seen = new Set(hits.map((hit) => hit.sessionId + '|' + hit.snippet));
