@@ -1,0 +1,19 @@
+[Unit]
+Description=Central session memory index (dsh-session-memory)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dsh
+EnvironmentFile=-/etc/dsh-session-memory/central.env
+ExecStart=/usr/bin/node /opt/dsh-session-memory/central-node.mjs
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=true
+StandardOutput=append:/var/log/dsh-session-memory-central.log
+StandardError=append:/var/log/dsh-session-memory-central.log
+
+[Install]
+WantedBy=multi-user.target

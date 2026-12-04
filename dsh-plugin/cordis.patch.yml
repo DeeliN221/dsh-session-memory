@@ -1,0 +1,35 @@
+# dsh-session-memory bundle patch.
+#
+# The published bundle carries no deployment-specific values: every field below
+# is read from the environment, and an unset value arrives as '' which the
+# plugin treats as "not configured" rather than as an empty override.
+#
+# Client half (every device that captures and recalls):
+#   DSH_MEMORY_USER_ID            stable user principal, same on all devices
+#   DSH_MEMORY_DEVICE_ID          unique per device (e.g. laptop, desktop)
+#   DSH_MEMORY_CENTRAL_URL        base URL of your central index, or unset for
+#                                 local-CLI fallback only
+#   DSH_MEMORY_CENTRAL_TOKEN      bearer token for this device, or use
+#   DSH_MEMORY_CENTRAL_TOKEN_FILE a mode-0600 JSON token -> principal map
+#
+# Service half (only on the host that runs the central index):
+#   DSH_MEMORY_CENTRAL_SERVER=1   start the bundled HTTP service
+#   DSH_MEMORY_CENTRAL_HOST       default 127.0.0.1; 0.0.0.0 behind a proxy
+#   DSH_MEMORY_CENTRAL_PORT       default 8787
+#   DSH_MEMORY_CENTRAL_DB         SQLite path; default under ~/.local/state
+#   SESSIONS_CENTRAL_TOKENS_FILE  mode-0600 token -> principal map, required
+#                                 for a non-loopback bind
+- insert:
+    - id: dsh-session-memory
+      name: 'dsh-session-memory'
+      config:
+        centralServer:
+          enabled: !!js process.env.DSH_MEMORY_CENTRAL_SERVER === '1'
+          host: !!js process.env.DSH_MEMORY_CENTRAL_HOST || '127.0.0.1'
+          port: !!js Number(process.env.DSH_MEMORY_CENTRAL_PORT || 8787)
+          dbPath: !!js process.env.DSH_MEMORY_CENTRAL_DB || ''
+        memory:
+          centralUrl: !!js process.env.DSH_MEMORY_CENTRAL_URL || ''
+          userId: !!js process.env.DSH_MEMORY_USER_ID || ''
+          deviceId: !!js process.env.DSH_MEMORY_DEVICE_ID || ''
+          tokenFile: !!js process.env.DSH_MEMORY_CENTRAL_TOKEN_FILE || ''
