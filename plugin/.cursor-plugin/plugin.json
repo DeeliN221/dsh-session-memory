@@ -1,7 +1,7 @@
 {
   "name": "sessions",
   "description": "Local-first SQLite session memory and on-demand recall for DSH, Codex, Claude Code, Pi, and OpenCode.",
-  "version": "1.35.2-zzl.1",
+  "version": "1.36.0",
   "author": {
     "name": "Nick Nisi",
     "email": "nick@nisi.org"
