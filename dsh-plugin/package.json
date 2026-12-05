@@ -8,6 +8,7 @@
   "exports": {
     ".": "./lib/index.js",
     "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./index.js": "./index.js"
   },
@@ -19,7 +20,8 @@
     "cordis.patch.yml",
     "icon.svg",
     "index.js",
-    "lib/"
+    "lib/",
+    "locale/*.json"
   ],
   "license": "MIT",
   "homepage": "https://github.com/DeeliN221/dsh-session-memory/tree/main/dsh-plugin#readme",

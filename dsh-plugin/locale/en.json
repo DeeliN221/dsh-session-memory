@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session memory",
+    "description": "Local SQLite session memory: recall earlier conversations across sessions on demand, with all data kept on this machine."
+  }
+}
