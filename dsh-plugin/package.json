@@ -1,0 +1,45 @@
+{
+  "name": "@deelin221/dsh-session-memory",
+  "version": "0.3.10",
+  "description": "Local-first SQLite session memory and on-demand cross-session recall for DeepSeek Harness.",
+  "icon": "icon.svg",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json",
+    "./index.js": "./index.js"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "SHARED-RETRIEVAL.md",
+    "cordis.patch.yml",
+    "icon.svg",
+    "index.js",
+    "lib/",
+    "locale/*.json"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.9",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "session-memory",
+    "sqlite",
+    "cross-session-recall",
+    "mcp"
+  ],
+  "peerDependenciesMeta": {}
+}

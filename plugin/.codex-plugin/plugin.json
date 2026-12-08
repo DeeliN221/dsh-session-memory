@@ -1,7 +1,7 @@
 {
   "name": "sessions",
-  "description": "Skills for summarizing and recalling AI coding sessions across Claude Code, Codex, Pi, and OpenCode.",
-  "version": "1.35.2",
+  "description": "Local-first SQLite session memory and on-demand recall for DSH, Codex, Claude Code, Pi, and OpenCode.",
+  "version": "1.35.2-zzl.1",
   "author": {
     "name": "Nick Nisi",
     "email": "nick@nisi.org"
@@ -9,6 +9,7 @@
   "homepage": "https://github.com/nicknisi/sessions",
   "repository": "https://github.com/nicknisi/sessions",
   "license": "MIT",
+  "icon": "./icon.svg",
   "keywords": [
     "sessions",
     "context",
