@@ -41,5 +41,17 @@
     "cross-session-recall",
     "mcp"
   ],
-  "peerDependenciesMeta": {}
+  "peerDependenciesMeta": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DeeliN221/dsh-session-memory.git"
+  },
+  "homepage": "https://github.com/DeeliN221/dsh-session-memory/tree/main/dsh-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/DeeliN221/dsh-session-memory/issues"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  }
 }
