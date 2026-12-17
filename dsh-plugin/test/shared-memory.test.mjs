@@ -226,3 +226,43 @@ test('capture retry memory is bounded and overflow replays after the sink recove
   assert.equal(capture.failed.size, 0);
   await capture.close();
 });
+
+test('explicit device search can attach and detach without changing legacy capture or recall', async () => {
+  const identity = { userId: 'u', deviceId: 'laptop', profile: 'test' };
+  const client = new MemoryClient({ ...identity, retrievalMode: 'legacy', centralUrl: 'https://example.test', token: 'test' });
+  let attach, cleanup, remote;
+  const ctx = {
+    on() {},
+    inject(names, run) {
+      if (names.includes('sessionRetrieval')) attach = run;
+    },
+  };
+  apply(ctx, { client });
+  const service = {
+    version: 1,
+    identity,
+    registerRemote(adapter) {
+      remote = adapter;
+      return () => { remote = null; };
+    },
+  };
+  const inject = (sessionRetrieval) => attach({ sessionRetrieval, effect: (fn) => { cleanup = fn(); } });
+  inject(service);
+  assert.equal(remote, undefined);
+  service.crossDevice = true;
+  inject({ ...service, identity: { ...identity, profile: 'other' } });
+  assert.equal(remote, undefined);
+  inject(service);
+  assert.deepEqual(remote.identity, identity);
+  let sent;
+  client.post = async (path, body) => {
+    sent = body;
+    return { version: 1, hits: [] };
+  };
+  await remote.search({ scope: 'all', query: 'hello', devices: new Set(['laptop']) });
+  assert.deepEqual(sent.deviceIds, ['laptop']);
+  assert.equal(client.retrievalMode, 'legacy');
+  cleanup();
+  assert.equal(remote, null);
+  assert.equal(client.retrieval, null);
+});

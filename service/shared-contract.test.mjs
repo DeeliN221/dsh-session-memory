@@ -67,6 +67,23 @@ test('authenticated event contract isolates user/device/profile/seq/time and sam
     (await post('mac', '/v1/search', { ...q, workspaceScopes: [{ deviceId: 'mac', cwd: '/other' }] })).hits.length,
     0,
   );
+  const all = { ...q, scope: 'all', limit: 1 };
+  const first = (await post('mac', '/v1/search', all)).hits[0].deviceId;
+  const other = first === 'mac' ? 'work' : 'mac';
+  const filtered = await post('mac', '/v1/search', { ...all, deviceIds: [other] });
+  assert.deepEqual(filtered.hits.map((hit) => hit.deviceId), [other]);
+  assert.deepEqual((await post('mac', '/v1/search', { ...q, deviceIds: ['work'] })).hits, []);
+  for (const deviceIds of [[], [''], ['mac', 1], 'mac', Array(33).fill('mac')]) {
+    assert.equal((await post('mac', '/v1/search', { ...all, deviceIds })).status, 400);
+  }
+  const messages = Array.from({ length: 20 }, (_, i) => ({
+    ...msg, seq: 20 + i, content: 'word '.repeat(1400) + 'Comet',
+  }));
+  assert.equal((await post('work', '/v1/ingest', { messages })).accepted, 20);
+  const long = await post('mac', '/v1/search', { ...all, query: 'Comet', limit: 20, deviceIds: ['work'] });
+  assert.equal(long.hits.length, 20);
+  assert(long.hits.every((hit) => hit.content.includes('Comet')));
+  assert(Buffer.byteLength(JSON.stringify(long)) < 128 * 1024);
   assert.equal((await post('bad', '/v1/search', q)).status, 401);
   assert.equal((await post('mac', '/v1/search', { ...q, workspaceScopes: undefined })).status, 400);
 });

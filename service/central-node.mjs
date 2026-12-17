@@ -100,7 +100,7 @@ function cjkQuery(terms) {
   return terms.map(cjkTerm).filter(Boolean).join(' OR ');
 }
 
-function cjkSnippet(text, terms) {
+function searchSnippet(text, terms) {
   const hay = text.toLowerCase();
   let at = -1;
   for (const term of terms) {
@@ -332,7 +332,7 @@ export class NodeCentralStore {
     return [...hits.values()]
       .sort((a, b) => a.score - b.score || b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit)
-      .map((hit) => (hasCjk(hit.content) ? { ...hit, content: cjkSnippet(hit.content, terms) } : hit));
+      .map((hit) => (options.deviceIds || hasCjk(hit.content) ? { ...hit, content: searchSnippet(hit.content, terms) } : hit));
   }
 
   backfillCjkIndex() {
@@ -521,6 +521,13 @@ export function startCentralServer(options = {}) {
         options.profile = body.profile;
         options.cwd = undefined;
         options.excludeDeviceId = principal.deviceId;
+        if (body.deviceIds !== undefined) {
+          const ids = body.deviceIds;
+          if (!Array.isArray(ids) || !ids.length || ids.length > MAX_DEVICE_FILTERS ||
+              ids.some((id) => typeof id !== 'string' || !id.trim() || id.trim() !== id || id.length > 160))
+            return sendJson(res, 400, { error: 'invalid_device_ids' });
+          options.deviceIds = ids;
+        }
         if (body.scope === 'workspace') {
           if (
             !Array.isArray(body.workspaceScopes) ||

@@ -107,9 +107,17 @@ export function apply(ctx, options = {}) {
   const client = options.client || new MemoryClient({ ...configuredMemory, ...(options.clientOptions || {}), logger });
   const sessions = new Map();
   let missingFactoryWarned = false;
-  if (client.retrievalMode === 'shared')
+  if (client.retrievalMode === 'shared' || (client.centralUrl && client.token))
     ctx.inject(['sessionRetrieval'], (scope) => {
-      scope.effect(() => client.attachRetrieval(scope.sessionRetrieval), 'session-memory: retrieval adapter');
+      const service = scope.sessionRetrieval;
+      if (client.retrievalMode !== 'shared') {
+        if (service.crossDevice !== true) return;
+        if (service.version !== 1 || ['userId', 'deviceId', 'profile'].some((key) => service.identity?.[key] !== client[key])) {
+          logger.warn?.('Cross-device search requires matching session search and memory identities.');
+          return;
+        }
+      }
+      scope.effect(() => client.attachRetrieval(service), 'session-memory: retrieval adapter');
     });
   const capture = client.retrievalMode === 'shared' ? new NativeCapture(ctx, client, logger) : null;
   if (capture) {

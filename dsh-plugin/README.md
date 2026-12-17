@@ -71,6 +71,8 @@ endpoint can reach the service:
 4. The same `DSH_MEMORY_USER_ID` in every DSH profile and a unique
    `DSH_MEMORY_DEVICE_ID` per device.
 
+When the session search plugin enables `crossDevice.devices`, it can also use this service for explicit searches of synchronized messages. Both plugins must agree on user, device and profile. The central service receives search terms, date bounds and up to 32 configured device IDs. It filters by device before ranking the first 20 matches. The token stays on the host. Registering this adapter leaves automatic recall and capture in their configured modes.
+
 If you skip the service, the plugin still works locally: capture queues into
 `outbox.jsonl`, and recall falls back to the local `sessions recall-hook` CLI
 (the `sessions` index of Claude Code, Codex, Pi and OpenCode history). That

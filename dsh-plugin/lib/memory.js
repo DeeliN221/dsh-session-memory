@@ -407,6 +407,7 @@ export class MemoryClient {
             profile: this.profile,
             scope: request.scope,
             workspaceScopes: scopes,
+            deviceIds: request.devices && [...request.devices],
             excludeSessionId: request.excludeSessionId,
             excludeDeviceId: this.deviceId,
             from: request.from,
