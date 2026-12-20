@@ -594,4 +594,4 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 
 ## License
 
-MIT
+Nick Nisi’s upstream `sessions` project remains under [MIT](LICENSE). [MITNC-1.0](LICENSE-MITNC) applies only to original contributions whose copyright belongs to DeeliN221. These include original work on the [DSH plugin](dsh-plugin/LICENSE) and its companion service.
