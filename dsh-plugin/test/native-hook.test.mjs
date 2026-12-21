@@ -6,6 +6,16 @@ import test from 'node:test';
 import { apply } from '../lib/index.js';
 import { MemoryClient, extractText, recallReason } from '../lib/memory.js';
 
+test('the plugin keeps its 0.2 range and admits only tested DSH 0.3 release candidates', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.engines.dsh.split(/\s*\|\|\s*/).sort(), [
+    '0.3.0-rc.1',
+    '0.3.0-rc.2',
+    '0.3.0-rc.4',
+    '>=0.2.2-rc.1 <0.3.0-0',
+  ]);
+});
+
 function harness() {
   const listeners = new Map();
   const ctx = {
